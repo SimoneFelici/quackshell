@@ -1,11 +1,20 @@
 const std = @import("std");
 const Scanner = @import("wayland").Scanner;
 
+const Translator = @import("translate_c").Translator;
 const Module = @import("src/Module.zig").Module;
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+
+    const translate_c = b.dependency("translate_c", .{});
+    const c: Translator = .init(translate_c, .{
+        .c_source_file = b.path("src/c.h"),
+        .target = target,
+        .optimize = optimize,
+        .link_system_libs = &.{.{ .name = "fontconfig" }},
+    });
 
     const modules = b.option([]const u8, "modules", "Comma separated modules to compile");
 
@@ -69,6 +78,7 @@ pub fn build(b: *std.Build) void {
         }),
         // .use_llvm = true,
     });
+    exe.root_module.addImport("c", c.mod);
 
     exe.root_module.addImport("wayland", wayland);
     exe.root_module.addImport("z2d", z2d);

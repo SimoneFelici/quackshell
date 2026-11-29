@@ -2,6 +2,7 @@ const std = @import("std");
 
 const known_folders = @import("known_folders");
 const z2d = @import("z2d");
+const c = @import("c");
 
 const Config = @import("Config.zig");
 
@@ -17,7 +18,8 @@ pub fn init(process: std.process.Init) !Context {
     const arena = process.arena.allocator();
     const config = try loadConfig(process.io, process.gpa, arena, process.environ_map);
 
-    const bytes = try std.Io.Dir.cwd().readFileAlloc(process.io, config.font, arena, .unlimited);
+    const path = try fontPath(arena, config.font);
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(process.io, path, arena, .unlimited);
     const file = try z2d.font.File.loadBuffer(bytes);
     const font = try arena.create(z2d.font.Font);
     font.* = file.loadFontIndex(0) catch |err| {
@@ -54,4 +56,24 @@ fn loadConfig(io: std.Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, envi
         error.ParseZon => diag.fatal(path),
         else => return err,
     };
+}
+
+fn fontPath(arena: std.mem.Allocator, font: []const u8) ![]const u8 {
+    if (std.mem.indexOfScalar(u8, font, '/') != null) return font;
+
+    const config = c.FcInitLoadConfigAndFonts() orelse return error.FontconfigFailed;
+    defer c.FcConfigDestroy(config);
+
+    const pattern = c.FcNameParse(try arena.dupeSentinel(u8, font, 0)) orelse return error.FontconfigFailed;
+    defer c.FcPatternDestroy(pattern);
+    if (c.FcConfigSubstitute(config, pattern, c.FcMatchPattern) == c.FcFalse) return error.OutOfMemory;
+    c.FcDefaultSubstitute(pattern);
+
+    var result: c.FcResult = undefined;
+    const match = c.FcFontMatch(config, pattern, &result) orelse return error.FontNotFound;
+    defer c.FcPatternDestroy(match);
+
+    var file: [*c]c.FcChar8 = undefined;
+    if (c.FcPatternGetString(match, c.FC_FILE, 0, &file) != c.FcResultMatch) return error.FontNotFound;
+    return arena.dupe(u8, std.mem.span(@as([*:0]const u8, @ptrCast(file))));
 }
