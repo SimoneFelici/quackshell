@@ -8,6 +8,14 @@
             .url = "git+https://codeberg.org/ifreund/zig-wayland?ref=main#94db7ba4e0a6b4780a16dbc74c7a2c88f1ebf502",
             .hash = "wayland-0.8.0-dev-lQa1kuf8AQCeoam8G-XPyaIYvIOk3_wgsspwi4nT_L5q",
         },
+        .wayland_protocols = .{
+            .url = "git+https://gitlab.freedesktop.org/wayland/wayland-protocols#309f384d8811c424cee01fd91612c0c1b176ae36",
+            .hash = "N-V-__8AACE-EQDaBWoHd3RRq8r0ZEH23GCjOim3nDsmV7t2",
+        },
+        .wlr_protocols = .{
+            .url = "git+https://gitlab.freedesktop.org/wlroots/wlr-protocols#1106a4a1c57562ddd438c547da4c0d6dc150d624",
+            .hash = "N-V-__8AAMu4AQDm8emc7YzJVZYBrDgPferIyxOTVf3F4ypQ",
+        },
         .z2d = .{
             .url = "git+https://github.com/vancluever/z2d?ref=main#4249817f60a3a28a37bfba39b3a2603a17f65409",
             .hash = "z2d-0.14.0-j5P_HrqpFADgE6Co-ehCg8K6PjPRlTKvRxyMdfUE2qkD",
@@ -15,6 +23,7 @@
         .goose = .{
             .url = "git+https://github.com/luxluth/goose.git?ref=master#d97a2cd849f8bfd9f07ad00fca896b677cc6ec50",
             .hash = "goose-4.0.2-e9MzML9aBAAoACxMDD71qNLxfKFSWSNWg6wON_ODDnyR",
+            .lazy = true,
         },
         .zeit = .{
             .url = "git+https://github.com/rockorager/zeit?ref=main#da336369d4e05f9ea38d86c481f269bc2a435560",
@@ -25,17 +34,14 @@
             .url = "git+https://github.com/ziglibs/known-folders#c7a8a1974ccf8b5b022ee7f4b13fd734cdd89ae1",
             .hash = "known_folders-0.0.0-Fy-PJiLLAABzqCdF6GWFmE36oCwioOh6Uxj4FF1Neanr",
         },
-        .wayland_protocols = .{
-            .url = "git+https://gitlab.freedesktop.org/wayland/wayland-protocols#309f384d8811c424cee01fd91612c0c1b176ae36",
-            .hash = "N-V-__8AACE-EQDaBWoHd3RRq8r0ZEH23GCjOim3nDsmV7t2",
-        },
-        .wlr_protocols = .{
-            .url = "git+https://gitlab.freedesktop.org/wlroots/wlr-protocols#1106a4a1c57562ddd438c547da4c0d6dc150d624",
-            .hash = "N-V-__8AAMu4AQDm8emc7YzJVZYBrDgPferIyxOTVf3F4ypQ",
-        },
         .translate_c = .{
             .url = "git+https://codeberg.org/ziglang/translate-c?ref=2.0.2#c11030012dc325d446474d17b78c242fd1d622ec",
             .hash = "translate_c-2.0.2-Q_BUWvBNBwBgPKQJPblip6M7AHNK_IPNPmyv4rSIQMQc",
+        },
+        .nerd_fonts_symbols = .{
+            .url = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.tar.xz",
+            .hash = "N-V-__8AAMlwTwAhAtzTNEG7Eg4j7oI33o0_gzLbwDalYZEE",
+            .lazy = true,
         },
     },
     .paths = .{

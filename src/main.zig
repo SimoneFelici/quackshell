@@ -32,12 +32,17 @@ pub fn main(init: std.process.Init) !void {
         try bars.append(ctx.arena, bar);
     }
 
-    var fds = [_]std.posix.pollfd{
-        .{ .fd = display.getFd(), .events = std.posix.POLL.IN, .revents = 0 },
-    };
+    var fds: std.ArrayList(std.posix.pollfd) = .empty;
+    try fds.append(ctx.arena, .{ .fd = display.getFd(), .events = std.posix.POLL.IN, .revents = 0 });
+    try modules.fds(ctx, &fds);
 
     // Main loop
     while (true) {
+        const wait = modules.update(ctx);
+        if (modules.redraw) {
+            modules.redraw = false;
+            for (bars.items) |bar| bar.dirty = true;
+        }
         for (bars.items) |bar| try bar.update(ctx, shm);
 
         while (!display.prepareRead()) {
@@ -48,23 +53,23 @@ pub fn main(init: std.process.Init) !void {
             else => return error.FlushFailed,
         }
 
-        const timeout = if (modules.redraw) 0 else modules.timeout(ctx) orelse -1;
-        const ret = std.posix.system.poll(&fds, fds.len, timeout);
+        const timeout = if (modules.redraw) 0 else wait orelse -1;
+        const ret = std.posix.system.poll(fds.items.ptr, fds.items.len, timeout);
         if (std.posix.errno(ret) != .SUCCESS) {
             display.cancelRead();
             continue;
         }
 
-        if (fds[0].revents & std.posix.POLL.IN != 0) {
+        if (fds.items[0].revents & std.posix.POLL.IN != 0) {
             if (display.readEvents() != .SUCCESS) return error.ReadFailed;
         } else {
             display.cancelRead();
         }
         if (display.dispatchPending() != .SUCCESS) return error.DispatchFailed;
 
-        if (ret == 0 or modules.redraw) {
-            modules.redraw = false;
-            for (bars.items) |bar| bar.dirty = true;
+        // stop polling closed fds
+        for (fds.items[1..]) |*pfd| {
+            if (pfd.revents & (std.posix.POLL.HUP | std.posix.POLL.ERR | std.posix.POLL.NVAL) != 0) pfd.fd = -1;
         }
     }
 }

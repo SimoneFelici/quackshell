@@ -18,31 +18,45 @@ pub fn zones(ctx: Context, ztx: *z2d.Context, output: *wl.Output, w: f64, h: f64
 
     const fe = ctx.font.extents(ctx.config.font_size);
     const y = (h - (@abs(fe.ascender) + @abs(fe.descender))) / 2;
-    const pad = ctx.config.padding;
     const center = ctx.config.center;
     const right = ctx.config.right;
 
-    _ = zone(ctx, ztx, output, ctx.config.left, pad, y);
-    _ = zone(ctx, ztx, output, center, (w - zone(ctx, null, output, center, 0, y)) / 2, y);
-    _ = zone(ctx, ztx, output, right, w - pad - zone(ctx, null, output, right, 0, y), y);
+    _ = zone(ctx, ztx, output, ctx.config.left, 0, y, h);
+    _ = zone(ctx, ztx, output, center, (w - zone(ctx, null, output, center, 0, y, h)) / 2, y, h);
+    _ = zone(ctx, ztx, output, right, w - zone(ctx, null, output, right, 0, y, h), y, h);
 }
 
 /// Draw modules of a zone and return the width
 /// If NULL returns the width
-fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []const Config.Module, start: f64, y: f64) f64 {
+fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []const Config.Module, start: f64, y: f64, h: f64) f64 {
+    const pad = ctx.config.padding;
+    const gap: f64 = if (ctx.config.style == .islands) @floatFromInt(ctx.config.gaps) else 0;
     var x = start;
     var empty = true;
     for (zone_modules) |module| {
-        const pos = if (empty) x else x + ctx.config.padding;
-        const w = (modules.draw(ctx, ztx, output, module, pos, y) catch |err| blk: {
+        const pos = if (empty) x else x + gap;
+        const w = (modules.draw(ctx, ztx, output, module, pos + pad, y) catch |err| blk: {
             std.log.err("module {t}: {t}", .{ module, err });
             break :blk null;
         }) orelse continue;
-        x = pos + w;
+
+        // Island behind the module: dst_over only paints where nothing is drawn yet
+        if (ztx) |z| if (ctx.config.style == .islands) {
+            z.setOperator(.dst_over);
+            z.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
+            rect(z, pos, 0, w + 2 * pad, h, @floatFromInt(ctx.config.rounding)) catch {};
+            z.setOperator(.src_over);
+            z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
+        };
+
+        x = pos + w + 2 * pad;
         empty = false;
     }
     return x - start;
 }
+
+/// Embedded Nerd Font Symbols
+var icon_font: ?z2d.font.Font = null;
 
 /// Draws text and return the width
 /// If NULL returns the width
@@ -54,6 +68,20 @@ pub fn text(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64) !
     defer shaped.deinit(ctx.gpa);
     if (ztx) |z| try z2d.painter.fill(ctx.gpa, z.surface, &z.pattern, shaped.path().nodes.items, .default);
     return shaped.extents().advance;
+}
+
+/// Draw icon and return the width
+/// If NULL returns the width
+pub fn icon(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64) !f64 {
+    if (icon_font == null) {
+        const file = try z2d.font.File.loadBuffer(@embedFile("icons"));
+        icon_font = try file.loadFontIndex(0);
+    }
+    var icons = ctx;
+    icons.font = &icon_font.?;
+    const size = ctx.config.font_size;
+    const top = y + @abs(ctx.font.extents(size).ascender) - @abs(icons.font.extents(size).ascender);
+    return text(icons, ztx, str, x, top);
 }
 
 /// Draw rectangle

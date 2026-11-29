@@ -9,6 +9,7 @@ const Config = @import("Config.zig");
 const Context = @This();
 
 io: std.Io,
+environ: *std.process.Environ.Map,
 gpa: std.mem.Allocator,
 arena: std.mem.Allocator,
 config: Config,
@@ -29,6 +30,7 @@ pub fn init(process: std.process.Init) !Context {
 
     return .{
         .io = process.io,
+        .environ = process.environ_map,
         .gpa = process.gpa,
         .arena = arena,
         .config = config,

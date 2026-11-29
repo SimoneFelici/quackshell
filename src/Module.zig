@@ -1,1 +1,1 @@
-pub const Module = enum { time, window_title, workspaces };
+pub const Module = enum { time, window_title, workspaces, system, battery };

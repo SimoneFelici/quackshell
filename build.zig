@@ -48,6 +48,8 @@ pub fn build(b: *std.Build) void {
         scanner.generate("ext_workspace_manager_v1", 1);
     }
 
+    const symbols = if (enabled(modules, .system) or enabled(modules, .battery)) b.lazyDependency("nerd_fonts_symbols", .{}) else null;
+
     const z2d = b.dependency("z2d", .{
         .target = target,
         .optimize = optimize,
@@ -63,10 +65,10 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }) else null;
 
-    // const goose = b.dependency("goose", .{
-    //     .target = target,
-    //     .optimize = optimize,
-    // }).module("goose");
+    const goose = if (enabled(modules, .battery)) b.lazyDependency("goose", .{
+        .target = target,
+        .optimize = optimize,
+    }) else null;
 
     const exe = b.addExecutable(.{
         .name = "quackshell",
@@ -76,15 +78,15 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .link_libc = true,
         }),
-        // .use_llvm = true,
     });
     exe.root_module.addImport("c", c.mod);
+    if (symbols) |dep| exe.root_module.addAnonymousImport("icons", .{ .root_source_file = dep.path("SymbolsNerdFont-Regular.ttf") });
 
     exe.root_module.addImport("wayland", wayland);
     exe.root_module.addImport("z2d", z2d);
     exe.root_module.addImport("known_folders", known_folders);
     if (zeit) |dep| exe.root_module.addImport("zeit", dep.module("zeit"));
-    // exe.root_module.addImport("goose", goose);
+    if (goose) |dep| exe.root_module.addImport("goose", dep.module("goose"));
 
     exe.root_module.addOptions("build_options", options);
     exe.root_module.linkSystemLibrary("wayland-client", .{});

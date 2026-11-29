@@ -62,7 +62,7 @@ pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
 
     const w: f64 = @floatFromInt(bar.width);
     const h: f64 = @floatFromInt(bar.height);
-    try draw.background(ctx, &ztx, w, h);
+    if (ctx.config.style == .solid) try draw.background(ctx, &ztx, w, h);
     draw.zones(ctx, &ztx, bar.output, w, h);
 
     bar.surface.attach(bar.buffer.?, 0, 0);

@@ -13,13 +13,14 @@ const list = struct {
     pub const time = if (build_options.time) @import("modules/time.zig") else struct {};
     pub const window_title = if (build_options.window_title) @import("modules/window_title.zig") else struct {};
     pub const workspaces = if (build_options.workspaces) @import("modules/workspaces.zig") else struct {};
+    pub const system = if (build_options.system) @import("modules/system.zig") else struct {};
+    pub const battery = if (build_options.battery) @import("modules/battery.zig") else struct {};
 };
 
 const all = std.enums.values(Config.Module);
 
 pub var redraw = false;
 
-// In use modules
 var used: std.EnumSet(Config.Module) = .empty;
 
 pub fn init(ctx: Context) !void {
@@ -30,11 +31,11 @@ pub fn init(ctx: Context) !void {
     inline for (all) |m| {
         const module = @field(list, @tagName(m));
         if (used.contains(m)) {
-            if (!@hasDecl(module, "draw")) {
+            if (comptime !@hasDecl(module, "draw")) {
                 std.log.err("module {t} is not compiled", .{m});
                 return error.ModuleNotCompiled;
             }
-            if (@hasDecl(module, "init")) try module.init(ctx);
+            if (comptime @hasDecl(module, "init")) try module.init(ctx);
         }
     }
 }
@@ -45,31 +46,40 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, module: Config
     return switch (module) {
         inline else => |m| {
             const mod = @field(list, @tagName(m));
-            if (!@hasDecl(mod, "draw")) unreachable;
+            if (comptime !@hasDecl(mod, "draw")) unreachable;
             return mod.draw(ctx, ztx, output, x, y);
         },
     };
 }
 
-pub fn bind(ctx: Context, registry: *wl.Registry, name: u32, interface: [*:0]const u8, version: u32) void {
-    inline for (all) |m| {
-        const module = @field(list, @tagName(m));
-        if (@hasDecl(module, "bind")) {
-            if (used.contains(m)) module.bind(ctx, registry, name, interface, version);
-        }
-    }
-}
-
-pub fn timeout(ctx: Context) ?i32 {
+pub fn update(ctx: Context) ?i32 {
     var ms: ?i32 = null;
     inline for (all) |m| {
         const module = @field(list, @tagName(m));
-        if (@hasDecl(module, "timeout")) {
-            if (used.contains(m)) {
-                const t = module.timeout(ctx);
-                ms = if (ms) |prev| @min(prev, t) else t;
-            }
-        }
+        if (comptime !@hasDecl(module, "update")) continue;
+        const next = if (used.contains(m)) (module.update(ctx) catch |err| blk: {
+            std.log.err("module {t}: {t}", .{ m, err });
+            break :blk null;
+        }) else null;
+        if (next) |t| ms = if (ms) |prev| @min(prev, t) else t;
     }
     return ms;
+}
+
+pub fn bind(ctx: Context, registry: *wl.Registry, name: u32, interface: [*:0]const u8, version: u32) void {
+    inline for (all) |m| {
+        const module = @field(list, @tagName(m));
+        if (comptime !@hasDecl(module, "bind")) continue;
+        if (used.contains(m)) module.bind(ctx, registry, name, interface, version);
+    }
+}
+
+pub fn fds(ctx: Context, out: *std.ArrayList(std.posix.pollfd)) !void {
+    inline for (all) |m| {
+        const module = @field(list, @tagName(m));
+        if (comptime !@hasDecl(module, "fd")) continue;
+        if (used.contains(m)) {
+            if (module.fd(ctx)) |fd| try out.append(ctx.arena, .{ .fd = fd, .events = std.posix.POLL.IN, .revents = 0 });
+        }
+    }
 }
