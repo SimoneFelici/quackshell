@@ -31,12 +31,15 @@ pub fn zones(ctx: Context, ztx: *z2d.Context, output: *wl.Output, w: f64, h: f64
 /// If NULL returns the width
 fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []const Config.Module, start: f64, y: f64) f64 {
     var x = start;
-    for (zone_modules, 0..) |module, i| {
-        if (i > 0) x += ctx.config.padding;
-        x += modules.draw(ctx, ztx, output, module, x, y) catch |err| blk: {
+    var empty = true;
+    for (zone_modules) |module| {
+        const pos = if (empty) x else x + ctx.config.padding;
+        const w = (modules.draw(ctx, ztx, output, module, pos, y) catch |err| blk: {
             std.log.err("module {t}: {t}", .{ module, err });
-            break :blk 0;
-        };
+            break :blk null;
+        }) orelse continue;
+        x = pos + w;
+        empty = false;
     }
     return x - start;
 }

@@ -1,7 +1,7 @@
 const std = @import("std");
 const Scanner = @import("wayland").Scanner;
 
-pub const Module = enum { time, window_title, workspaces };
+const Module = @import("src/Module.zig").Module;
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});

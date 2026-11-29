@@ -15,8 +15,8 @@ pub fn init(ctx: Context) !void {
     timezone = try zeit.local(ctx.arena, ctx.io, .{});
 }
 
-pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !f64 {
-    return text(ctx, ztx, try format(ctx), x, y);
+pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f64 {
+    return try text(ctx, ztx, try format(ctx), x, y);
 }
 
 fn format(ctx: Context) ![]const u8 {

@@ -17,6 +17,8 @@ const list = struct {
 
 const all = std.enums.values(Config.Module);
 
+pub var redraw = false;
+
 // In use modules
 var used: std.EnumSet(Config.Module) = .empty;
 
@@ -37,9 +39,9 @@ pub fn init(ctx: Context) !void {
     }
 }
 
-/// Draw module and return the width
+/// Draw module and return the width, null if hidden
 /// if NULL returns the width
-pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, module: Config.Module, x: f64, y: f64) !f64 {
+pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, module: Config.Module, x: f64, y: f64) !?f64 {
     return switch (module) {
         inline else => |m| {
             const mod = @field(list, @tagName(m));
@@ -56,17 +58,6 @@ pub fn bind(ctx: Context, registry: *wl.Registry, name: u32, interface: [*:0]con
             if (used.contains(m)) module.bind(ctx, registry, name, interface, version);
         }
     }
-}
-
-pub fn changed() bool {
-    var any = false;
-    inline for (all) |m| {
-        const module = @field(list, @tagName(m));
-        if (@hasDecl(module, "changed")) {
-            if (module.changed()) any = true;
-        }
-    }
-    return any;
 }
 
 pub fn timeout(ctx: Context) ?i32 {

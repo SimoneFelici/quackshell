@@ -48,7 +48,8 @@ pub fn main(init: std.process.Init) !void {
             else => return error.FlushFailed,
         }
 
-        const ret = std.posix.system.poll(&fds, fds.len, modules.timeout(ctx) orelse -1);
+        const timeout = if (modules.redraw) 0 else modules.timeout(ctx) orelse -1;
+        const ret = std.posix.system.poll(&fds, fds.len, timeout);
         if (std.posix.errno(ret) != .SUCCESS) {
             display.cancelRead();
             continue;
@@ -61,7 +62,8 @@ pub fn main(init: std.process.Init) !void {
         }
         if (display.dispatchPending() != .SUCCESS) return error.DispatchFailed;
 
-        if (ret == 0 or modules.changed()) {
+        if (ret == 0 or modules.redraw) {
+            modules.redraw = false;
             for (bars.items) |bar| bar.dirty = true;
         }
     }

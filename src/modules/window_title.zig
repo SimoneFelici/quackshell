@@ -6,12 +6,12 @@ const zwlr = wayland.client.zwlr;
 const z2d = @import("z2d");
 
 const Context = @import("../Context.zig");
+const modules = @import("../modules.zig");
 const text = @import("../draw.zig").text;
 
 const State = struct {
     gpa: std.mem.Allocator = undefined,
     active: ?*Toplevel = null,
-    changed: bool = false,
 
     max_length: usize = 0,
 };
@@ -24,14 +24,9 @@ const Toplevel = struct {
 
 var state: State = .{};
 
-pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !f64 {
-    const title = if (state.active) |toplevel| toplevel.title else return 0;
-    return text(ctx, ztx, title, x, y);
-}
-
-pub fn changed() bool {
-    defer state.changed = false;
-    return state.changed;
+pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f64 {
+    const title = if (state.active) |toplevel| toplevel.title else return null;
+    return try text(ctx, ztx, title, x, y);
 }
 
 pub fn init(ctx: Context) !void {
@@ -85,12 +80,12 @@ fn handleListener(handle: *zwlr.ForeignToplevelHandleV1, event: zwlr.ForeignTopl
                 state.active = null;
             }
             toplevel.activated = toplevel.pending_activated;
-            if (state.active != previous or state.active == toplevel) state.changed = true;
+            if (state.active != previous or state.active == toplevel) modules.redraw = true;
         },
         .closed => {
             if (state.active == toplevel) {
                 state.active = null;
-                state.changed = true;
+                modules.redraw = true;
             }
             state.gpa.free(toplevel.title);
             state.gpa.destroy(toplevel);

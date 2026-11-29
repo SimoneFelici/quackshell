@@ -6,13 +6,13 @@ const ext = wayland.client.ext;
 const z2d = @import("z2d");
 
 const Context = @import("../Context.zig");
+const modules = @import("../modules.zig");
 const rect = @import("../draw.zig").rect;
 const text = @import("../draw.zig").text;
 
 const State = struct {
     gpa: std.mem.Allocator = undefined,
     workspaces: std.ArrayList(*Workspace) = .empty,
-    changed: bool = false,
 };
 
 const Group = struct {
@@ -22,7 +22,6 @@ const Group = struct {
 // TODO: highlight workspaces that contain windows.
 // Waiting for ext-workspace-foreign-toplevel-v1, which adds workspace_enter/workspace_leave
 // https://gitlab.freedesktop.org/wayland/wayland-protocols/-/merge_requests/474
-
 const Workspace = struct {
     group: ?*Group = null,
     name: []u8 = &.{},
@@ -32,7 +31,7 @@ const Workspace = struct {
 
 var state: State = .{};
 
-pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64) !f64 {
+pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64) !?f64 {
     const conf = ctx.config.workspaces;
     const extents = ctx.font.extents(ctx.config.font_size);
     const text_height = @abs(extents.ascender) + @abs(extents.descender);
@@ -57,12 +56,8 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64
         }
         pos += w;
     }
+    if (pos == x) return null;
     return pos - x;
-}
-
-pub fn changed() bool {
-    defer state.changed = false;
-    return state.changed;
 }
 
 pub fn init(ctx: Context) !void {
@@ -91,7 +86,7 @@ fn managerListener(_: *ext.WorkspaceManagerV1, event: ext.WorkspaceManagerV1.Eve
             };
             ev.workspace.setListener(*Workspace, workspaceListener, ws);
         },
-        .done => s.changed = true,
+        .done => modules.redraw = true,
         .finished => {},
     }
 }
