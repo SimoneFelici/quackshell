@@ -17,7 +17,6 @@ pub fn init(ctx: Context) !void {
     timezone = try zeit.local(ctx.arena, ctx.io, .{});
 }
 
-/// Formats the time, redraws if it changed, returns the milliseconds until the next second or minute
 pub fn update(ctx: Context) !?i32 {
     var new: [64]u8 = undefined;
     const now = zeit.instant(.{ .now = ctx.io }, &timezone);

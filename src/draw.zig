@@ -69,7 +69,7 @@ fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []co
 fn island(ctx: Context, ztx: ?*z2d.Context, x: f64, w: f64, h: f64) void {
     const z = ztx orelse return;
     if (ctx.config.style != .islands) return;
-    z.setOperator(.dst_over); // only paints where nothing is drawn yet
+    z.setOperator(.dst_over);
     z.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
     rect(z, x, 0, w, h, @floatFromInt(ctx.config.rounding)) catch {};
     z.setOperator(.src_over);

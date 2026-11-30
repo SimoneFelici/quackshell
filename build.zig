@@ -50,6 +50,7 @@ pub fn build(b: *std.Build) void {
 
     const symbols = if (enabled(modules, .system) or enabled(modules, .battery)) b.lazyDependency("nerd_fonts_symbols", .{}) else null;
 
+    // Dependencies
     const z2d = b.dependency("z2d", .{
         .target = target,
         .optimize = optimize,
@@ -66,6 +67,11 @@ pub fn build(b: *std.Build) void {
     }) else null;
 
     const goose = if (enabled(modules, .battery)) b.lazyDependency("goose", .{
+        .target = target,
+        .optimize = optimize,
+    }) else null;
+
+    const pulseaudio = if (enabled(modules, .audio)) b.lazyDependency("pulseaudio", .{
         .target = target,
         .optimize = optimize,
     }) else null;
@@ -87,6 +93,7 @@ pub fn build(b: *std.Build) void {
     exe.root_module.addImport("known_folders", known_folders);
     if (zeit) |dep| exe.root_module.addImport("zeit", dep.module("zeit"));
     if (goose) |dep| exe.root_module.addImport("goose", dep.module("goose"));
+    if (pulseaudio) |dep| exe.root_module.addImport("pulseaudio", dep.module("pulseaudio"));
 
     exe.root_module.addOptions("build_options", options);
     exe.root_module.linkSystemLibrary("wayland-client", .{});

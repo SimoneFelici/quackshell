@@ -15,6 +15,7 @@ const list = struct {
     pub const workspaces = if (build_options.workspaces) @import("modules/workspaces.zig") else struct {};
     pub const system = if (build_options.system) @import("modules/system.zig") else struct {};
     pub const battery = if (build_options.battery) @import("modules/battery.zig") else struct {};
+    pub const audio = if (build_options.audio) @import("modules/audio.zig") else struct {};
 };
 
 const all = std.enums.values(Config.Module);

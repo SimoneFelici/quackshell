@@ -43,6 +43,11 @@
             .hash = "N-V-__8AAMlwTwAhAtzTNEG7Eg4j7oI33o0_gzLbwDalYZEE",
             .lazy = true,
         },
+        .pulseaudio = .{
+            .url = "git+https://github.com/andrewrk/pulseaudio#b6ff9a7da57592609adbfad000039b0c01f26344",
+            .hash = "pulseaudio-16.1.1-10-mk_62DNlNwCDcTJ5iGhTxeCoetuAFKE1FrYNw5AErtX-",
+            .lazy = true,
+        },
     },
     .paths = .{
         "build.zig",
