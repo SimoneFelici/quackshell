@@ -32,15 +32,17 @@ pub fn create(
 ) !*Bar {
     const bar = try ctx.arena.create(Bar);
 
+    const height: u32 = @intFromFloat(@ceil(draw.textHeight(ctx) + 2 * draw.unit(ctx)));
+
     const surface = try compositor.createSurface();
     const layer_surface = try layer_shell.getLayerSurface(surface, output, .top, "quackshell");
-    layer_surface.setSize(0, ctx.config.height);
+    layer_surface.setSize(0, height);
     layer_surface.setAnchor(switch (ctx.config.position) {
         .top => .{ .top = true, .left = true, .right = true },
         .bottom => .{ .bottom = true, .left = true, .right = true },
     });
     layer_surface.setMargin(0, ctx.config.gaps, 0, ctx.config.gaps);
-    layer_surface.setExclusiveZone(@intCast(ctx.config.height));
+    layer_surface.setExclusiveZone(@intCast(height));
 
     bar.* = .{ .output = output, .surface = surface, .layer_surface = layer_surface };
     layer_surface.setListener(*Bar, layerSurfaceListener, bar);

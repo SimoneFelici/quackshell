@@ -12,6 +12,7 @@ const Context = @import("../Context.zig");
 const modules = @import("../modules.zig");
 const text = @import("../draw.zig").text;
 const icon = @import("../draw.zig").icon;
+const unit = @import("../draw.zig").unit;
 
 const Type = Config.Battery.Type;
 
@@ -80,9 +81,9 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f
         };
         var buf: [8]u8 = undefined;
         const str = try std.fmt.bufPrint(&buf, "{d}%", .{device.percentage});
-        var pos = x + if (width) |w| w + ctx.config.battery.spacing else 0;
-        pos += try icon(ctx, ztx, symbol, pos, y) + ctx.config.icon_spacing;
-        if (device.charging and device.type != .battery) pos += try icon(ctx, ztx, charging_icon, pos, y) + ctx.config.icon_spacing;
+        var pos = x + if (width) |w| w + 2 * unit(ctx) else 0;
+        pos += try icon(ctx, ztx, symbol, pos, y) + unit(ctx);
+        if (device.charging and device.type != .battery) pos += try icon(ctx, ztx, charging_icon, pos, y) + unit(ctx);
         pos += try text(ctx, ztx, str, pos, y);
         width = pos - x;
     }

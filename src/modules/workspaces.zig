@@ -9,6 +9,8 @@ const Context = @import("../Context.zig");
 const modules = @import("../modules.zig");
 const rect = @import("../draw.zig").rect;
 const text = @import("../draw.zig").text;
+const textHeight = @import("../draw.zig").textHeight;
+const unit = @import("../draw.zig").unit;
 
 const State = struct {
     gpa: std.mem.Allocator = undefined,
@@ -33,8 +35,7 @@ var state: State = .{};
 
 pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64) !?f64 {
     const conf = ctx.config.workspaces;
-    const extents = ctx.font.extents(ctx.config.font_size);
-    const text_height = @abs(extents.ascender) + @abs(extents.descender);
+    const u = unit(ctx);
 
     var pos = x;
     for (state.workspaces.items) |ws| {
@@ -44,14 +45,14 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64
             if (std.mem.indexOfScalar(*wl.Output, group.outputs.items, output) == null) continue;
         }
 
-        const w = try text(ctx, null, ws.name, 0, 0) + 2 * conf.padding;
+        const w = try text(ctx, null, ws.name, 0, 0) + 3 * u;
         if (ztx) |z| {
             if (ws.active) {
                 z.setSourceToPixel(.{ .argb = conf.active_background.multiply() });
-                try rect(z, pos, conf.margin, w, 2 * y + text_height - 2 * conf.margin, @floatFromInt(ctx.config.rounding));
+                try rect(z, pos, u, w, 2 * y + textHeight(ctx) - 2 * u, @floatFromInt(ctx.config.rounding));
                 z.setSourceToPixel(.{ .argb = conf.active_foreground.multiply() });
             }
-            _ = try text(ctx, z, ws.name, pos + conf.padding, y);
+            _ = try text(ctx, z, ws.name, pos + 1.5 * u, y);
             z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
         }
         pos += w;

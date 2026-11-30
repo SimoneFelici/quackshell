@@ -8,6 +8,15 @@ const Config = @import("Config.zig");
 const Context = @import("Context.zig");
 const modules = @import("modules.zig");
 
+pub fn unit(ctx: Context) f64 {
+    return ctx.config.font_size / 4;
+}
+
+pub fn textHeight(ctx: Context) f64 {
+    const fe = ctx.font.extents(ctx.config.font_size);
+    return @abs(fe.ascender) + @abs(fe.descender);
+}
+
 pub fn background(ctx: Context, ztx: *z2d.Context, w: f64, h: f64) !void {
     ztx.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
     try rect(ztx, 0, 0, w, h, @floatFromInt(ctx.config.rounding));
@@ -16,8 +25,7 @@ pub fn background(ctx: Context, ztx: *z2d.Context, w: f64, h: f64) !void {
 pub fn zones(ctx: Context, ztx: *z2d.Context, output: *wl.Output, w: f64, h: f64) void {
     ztx.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
 
-    const fe = ctx.font.extents(ctx.config.font_size);
-    const y = (h - (@abs(fe.ascender) + @abs(fe.descender))) / 2;
+    const y = (h - textHeight(ctx)) / 2;
     const center = ctx.config.center;
     const right = ctx.config.right;
 
@@ -26,33 +34,46 @@ pub fn zones(ctx: Context, ztx: *z2d.Context, output: *wl.Output, w: f64, h: f64
     _ = zone(ctx, ztx, output, right, w - zone(ctx, null, output, right, 0, y, h), y, h);
 }
 
-/// Draw modules of a zone and return the width
+/// Draw the modules of a zone and return the width
 /// If NULL returns the width
 fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []const Config.Module, start: f64, y: f64, h: f64) f64 {
     const pad = ctx.config.padding;
     const gap: f64 = if (ctx.config.style == .islands) @floatFromInt(ctx.config.gaps) else 0;
-    var x = start;
-    var empty = true;
+    var island_start: ?f64 = null;
+    var end = start;
+    var group: ?usize = null;
     for (zone_modules) |module| {
-        const pos = if (empty) x else x + gap;
-        const w = (modules.draw(ctx, ztx, output, module, pos + pad, y) catch |err| blk: {
+        const g = for (ctx.config.groups, 0..) |members, i| {
+            if (std.mem.indexOfScalar(Config.Module, members, module) != null) break i;
+        } else null;
+        const same = island_start != null and g != null and std.meta.eql(g, group);
+        const pos = if (same) end + 2 * unit(ctx) else if (island_start == null) start + pad else end + pad + gap + pad;
+
+        const w = (modules.draw(ctx, ztx, output, module, pos, y) catch |err| blk: {
             std.log.err("module {t}: {t}", .{ module, err });
             break :blk null;
         }) orelse continue;
 
-        // Island behind the module: dst_over only paints where nothing is drawn yet
-        if (ztx) |z| if (ctx.config.style == .islands) {
-            z.setOperator(.dst_over);
-            z.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
-            rect(z, pos, 0, w + 2 * pad, h, @floatFromInt(ctx.config.rounding)) catch {};
-            z.setOperator(.src_over);
-            z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
-        };
-
-        x = pos + w + 2 * pad;
-        empty = false;
+        if (!same) {
+            if (island_start) |s| island(ctx, ztx, s, end + pad - s, h);
+            island_start = pos - pad;
+            group = g;
+        }
+        end = pos + w;
     }
-    return x - start;
+    const s = island_start orelse return 0;
+    island(ctx, ztx, s, end + pad - s, h);
+    return end + pad - start;
+}
+
+fn island(ctx: Context, ztx: ?*z2d.Context, x: f64, w: f64, h: f64) void {
+    const z = ztx orelse return;
+    if (ctx.config.style != .islands) return;
+    z.setOperator(.dst_over); // only paints where nothing is drawn yet
+    z.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
+    rect(z, x, 0, w, h, @floatFromInt(ctx.config.rounding)) catch {};
+    z.setOperator(.src_over);
+    z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
 }
 
 /// Embedded Nerd Font Symbols

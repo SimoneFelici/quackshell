@@ -9,6 +9,7 @@ const Context = @import("../Context.zig");
 const modules = @import("../modules.zig");
 const text = @import("../draw.zig").text;
 const icon = @import("../draw.zig").icon;
+const unit = @import("../draw.zig").unit;
 
 const Indicator = Config.System.Indicator;
 
@@ -100,8 +101,8 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f
             else
                 try std.fmt.bufPrint(&buf, "{d:.1}MB/s", .{@as(f64, @floatFromInt(value)) / (1024 * 1024)}),
         };
-        var pos = x + if (width) |w| w + config.spacing else 0;
-        pos += try icon(ctx, ztx, icons.get(indicator), pos, y) + ctx.config.icon_spacing;
+        var pos = x + if (width) |w| w + 2 * unit(ctx) else 0;
+        pos += try icon(ctx, ztx, icons.get(indicator), pos, y) + unit(ctx);
         pos += try text(ctx, ztx, str, pos, y);
         width = pos - x;
     }
