@@ -35,7 +35,10 @@ pub fn init(ctx: Context) !void {
                 std.log.err("module {t} is not compiled", .{m});
                 return error.ModuleNotCompiled;
             }
-            if (comptime @hasDecl(module, "init")) try module.init(ctx);
+            if (comptime @hasDecl(module, "init")) module.init(ctx) catch |err| {
+                std.log.err("module {t}: {t}, disabled", .{ m, err });
+                used.remove(m);
+            };
         }
     }
 }
@@ -43,6 +46,7 @@ pub fn init(ctx: Context) !void {
 /// Draw module and return the width, null if hidden
 /// if NULL returns the width
 pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, module: Config.Module, x: f64, y: f64) !?f64 {
+    if (!used.contains(module)) return null;
     return switch (module) {
         inline else => |m| {
             const mod = @field(list, @tagName(m));

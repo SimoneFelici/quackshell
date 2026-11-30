@@ -10,7 +10,7 @@ position: Position = .top,
 gaps: i32 = 5,
 rounding: u32 = 6,
 
-font: []const u8 = "JetBrainsMonoNL Nerd Font",
+font: []const u8 = "monospace",
 font_size: f64 = 16,
 foreground: z2d.pixel.ARGB = .{ .a = 255, .r = 255, .g = 255, .b = 255 },
 padding: f64 = 10,
