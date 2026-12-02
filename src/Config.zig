@@ -17,7 +17,7 @@ padding: f64 = 10,
 
 left: []const Module = &.{.window_title},
 center: []const Module = &.{.time},
-right: []const Module = &.{.system},
+right: []const Module = &.{.system, .battery},
 groups: []const []const Module = &.{},
 
 time: Time = .{},

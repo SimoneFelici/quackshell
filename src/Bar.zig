@@ -15,14 +15,49 @@ const Bar = @This();
 output: *wl.Output,
 surface: *wl.Surface,
 layer_surface: *zwlr.LayerSurfaceV1,
-buffer: ?*wl.Buffer = null,
-pixels: []z2d.pixel.ARGB = &.{},
+buffers: [2]Buffer = .{ .{}, .{} },
 width: u32 = 0,
 height: u32 = 0,
 configured: bool = false,
 closed: bool = false,
-busy: bool = false,
 dirty: bool = true,
+
+const Buffer = struct {
+    buffer: ?*wl.Buffer = null,
+    pixels: []z2d.pixel.ARGB = &.{},
+    busy: bool = false,
+
+    fn create(buf: *Buffer, shm: *wl.Shm, width: u32, height: u32) !void {
+        const stride = width * 4;
+        const len = stride * height;
+
+        const fd = try posix.memfd_create("quackshell", posix.MFD.CLOEXEC);
+        defer _ = posix.system.close(fd);
+        if (posix.errno(posix.system.ftruncate(fd, len)) != .SUCCESS) return error.FtruncateFailed;
+        const data = try posix.mmap(null, len, .{ .READ = true, .WRITE = true }, .{ .TYPE = .SHARED }, fd, 0);
+
+        const pool = try shm.createPool(fd, @intCast(len));
+        defer pool.destroy();
+        const buffer = try pool.createBuffer(0, @intCast(width), @intCast(height), @intCast(stride), .argb8888);
+        buffer.setListener(*Buffer, listener, buf);
+
+        buf.buffer = buffer;
+        buf.pixels = std.mem.bytesAsSlice(z2d.pixel.ARGB, data);
+    }
+
+    fn destroy(buf: *Buffer) void {
+        const buffer = buf.buffer orelse return;
+        buffer.destroy();
+        posix.munmap(@alignCast(std.mem.sliceAsBytes(buf.pixels)));
+        buf.* = .{};
+    }
+
+    fn listener(_: *wl.Buffer, event: wl.Buffer.Event, buf: *Buffer) void {
+        switch (event) {
+            .release => buf.busy = false,
+        }
+    }
+};
 
 pub fn create(
     ctx: Context,
@@ -51,14 +86,17 @@ pub fn create(
     return bar;
 }
 
-/// If the bar is dirty and not busy draws the bar
+/// If the bar is dirty draw in a free buffer
 pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
-    if (bar.closed or !bar.configured or !bar.dirty or bar.busy) return;
-    if (bar.buffer == null) try bar.createBuffer(shm);
+    if (bar.closed or !bar.configured or !bar.dirty) return;
+    const buf = for (&bar.buffers) |*b| {
+        if (!b.busy) break b;
+    } else return;
+    if (buf.buffer == null) try buf.create(shm, bar.width, bar.height);
 
-    @memset(std.mem.sliceAsBytes(bar.pixels), 0);
+    @memset(std.mem.sliceAsBytes(buf.pixels), 0);
 
-    var sfc = z2d.Surface.initBuffer(.image_surface_argb, null, bar.pixels, @intCast(bar.width), @intCast(bar.height));
+    var sfc = z2d.Surface.initBuffer(.image_surface_argb, null, buf.pixels, @intCast(bar.width), @intCast(bar.height));
     var ztx = z2d.Context.init(ctx.io, ctx.gpa, &sfc);
     defer ztx.deinit();
 
@@ -67,53 +105,21 @@ pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
     if (ctx.config.style == .solid) try draw.background(ctx, &ztx, w, h);
     draw.zones(ctx, &ztx, bar.output, w, h);
 
-    bar.surface.attach(bar.buffer.?, 0, 0);
+    bar.surface.attach(buf.buffer.?, 0, 0);
     bar.surface.damageBuffer(0, 0, @intCast(bar.width), @intCast(bar.height));
     bar.surface.commit();
 
-    bar.busy = true;
+    buf.busy = true;
     bar.dirty = false;
-}
-
-fn createBuffer(bar: *Bar, shm: *wl.Shm) !void {
-    const stride = bar.width * 4;
-    const len = stride * bar.height;
-
-    const fd = try posix.memfd_create("quackshell", posix.MFD.CLOEXEC);
-    defer _ = posix.system.close(fd);
-    if (posix.errno(posix.system.ftruncate(fd, len)) != .SUCCESS) return error.FtruncateFailed;
-    const data = try posix.mmap(null, len, .{ .READ = true, .WRITE = true }, .{ .TYPE = .SHARED }, fd, 0);
-
-    const pool = try shm.createPool(fd, @intCast(len));
-    defer pool.destroy();
-    const buffer = try pool.createBuffer(0, @intCast(bar.width), @intCast(bar.height), @intCast(stride), .argb8888);
-    buffer.setListener(*Bar, bufferListener, bar);
-
-    bar.buffer = buffer;
-    bar.pixels = std.mem.bytesAsSlice(z2d.pixel.ARGB, data);
-}
-
-fn destroyBuffer(bar: *Bar) void {
-    const buffer = bar.buffer orelse return;
-    buffer.destroy();
-    posix.munmap(@alignCast(std.mem.sliceAsBytes(bar.pixels)));
-    bar.buffer = null;
-    bar.pixels = &.{};
-    bar.busy = false;
-}
-
-/// When not in use sets busy to false
-fn bufferListener(_: *wl.Buffer, event: wl.Buffer.Event, bar: *Bar) void {
-    switch (event) {
-        .release => bar.busy = false,
-    }
 }
 
 fn layerSurfaceListener(layer_surface: *zwlr.LayerSurfaceV1, event: zwlr.LayerSurfaceV1.Event, bar: *Bar) void {
     switch (event) {
         .configure => |ev| {
             layer_surface.ackConfigure(ev.serial);
-            if (ev.width != bar.width or ev.height != bar.height) bar.destroyBuffer();
+            if (ev.width != bar.width or ev.height != bar.height) {
+                for (&bar.buffers) |*b| b.destroy();
+            }
             bar.width = ev.width;
             bar.height = ev.height;
             bar.configured = true;
