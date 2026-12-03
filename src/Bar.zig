@@ -4,27 +4,38 @@ const posix = std.posix;
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
 const zwlr = wayland.client.zwlr;
+const wp = wayland.client.wp;
 
 const z2d = @import("z2d");
 
 const Context = @import("Context.zig");
 const draw = @import("draw.zig");
+const Globals = @import("listeners.zig").Globals;
 
 const Bar = @This();
 
+// Surface
 output: *wl.Output,
 surface: *wl.Surface,
 layer_surface: *zwlr.LayerSurfaceV1,
-buffers: [2]Buffer = .{ .{}, .{} },
 width: u32 = 0,
 height: u32 = 0,
 configured: bool = false,
 closed: bool = false,
+
+// Drawing
+buffers: [2]Buffer = .{ .{}, .{} },
 dirty: bool = true,
+
+// Fractional scaling
+viewport: ?*wp.Viewport,
+scale: u32 = 120,
 
 const Buffer = struct {
     buffer: ?*wl.Buffer = null,
     pixels: []z2d.pixel.ARGB = &.{},
+    width: u32 = 0,
+    height: u32 = 0,
     busy: bool = false,
 
     fn create(buf: *Buffer, shm: *wl.Shm, width: u32, height: u32) !void {
@@ -41,8 +52,12 @@ const Buffer = struct {
         const buffer = try pool.createBuffer(0, @intCast(width), @intCast(height), @intCast(stride), .argb8888);
         buffer.setListener(*Buffer, listener, buf);
 
-        buf.buffer = buffer;
-        buf.pixels = std.mem.bytesAsSlice(z2d.pixel.ARGB, data);
+        buf.* = .{
+            .buffer = buffer,
+            .pixels = std.mem.bytesAsSlice(z2d.pixel.ARGB, data),
+            .width = width,
+            .height = height,
+        };
     }
 
     fn destroy(buf: *Buffer) void {
@@ -59,18 +74,13 @@ const Buffer = struct {
     }
 };
 
-pub fn create(
-    ctx: Context,
-    compositor: *wl.Compositor,
-    layer_shell: *zwlr.LayerShellV1,
-    output: *wl.Output,
-) !*Bar {
+pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
     const bar = try ctx.arena.create(Bar);
 
     const height: u32 = @intFromFloat(@ceil(draw.textHeight(ctx) + 2 * draw.unit(ctx)));
 
-    const surface = try compositor.createSurface();
-    const layer_surface = try layer_shell.getLayerSurface(surface, output, .top, "quackshell");
+    const surface = try globals.compositor.?.createSurface();
+    const layer_surface = try globals.layer_shell.?.getLayerSurface(surface, output, .top, "quackshell");
     layer_surface.setSize(0, height);
     layer_surface.setAnchor(switch (ctx.config.position) {
         .top => .{ .top = true, .left = true, .right = true },
@@ -79,8 +89,17 @@ pub fn create(
     layer_surface.setMargin(0, ctx.config.gaps, 0, ctx.config.gaps);
     layer_surface.setExclusiveZone(@intCast(height));
 
-    bar.* = .{ .output = output, .surface = surface, .layer_surface = layer_surface };
+    const viewport = if (globals.viewporter) |v| try v.getViewport(surface) else null;
+
+    bar.* = .{ .output = output, .surface = surface, .layer_surface = layer_surface, .viewport = viewport };
     layer_surface.setListener(*Bar, layerSurfaceListener, bar);
+
+    if (globals.fractional_scale) |manager| {
+        if (viewport != null) {
+            const fractional = try manager.getFractionalScale(surface);
+            fractional.setListener(*Bar, fractionalScaleListener, bar);
+        }
+    }
 
     surface.commit();
     return bar;
@@ -92,21 +111,35 @@ pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
     const buf = for (&bar.buffers) |*b| {
         if (!b.busy) break b;
     } else return;
-    if (buf.buffer == null) try buf.create(shm, bar.width, bar.height);
+
+    const size = @as(f64, @floatFromInt(bar.scale)) / 120;
+    const width: u32 = @intFromFloat(@round(@as(f64, @floatFromInt(bar.width)) * size));
+    const height: u32 = @intFromFloat(@round(@as(f64, @floatFromInt(bar.height)) * size));
+    if (buf.width != width or buf.height != height) {
+        buf.destroy();
+        try buf.create(shm, width, height);
+    }
 
     @memset(std.mem.sliceAsBytes(buf.pixels), 0);
 
-    var sfc = z2d.Surface.initBuffer(.image_surface_argb, null, buf.pixels, @intCast(bar.width), @intCast(bar.height));
+    var sfc = z2d.Surface.initBuffer(.image_surface_argb, null, buf.pixels, @intCast(width), @intCast(height));
     var ztx = z2d.Context.init(ctx.io, ctx.gpa, &sfc);
     defer ztx.deinit();
 
-    const w: f64 = @floatFromInt(bar.width);
-    const h: f64 = @floatFromInt(bar.height);
-    if (ctx.config.style == .solid) try draw.background(ctx, &ztx, w, h);
-    draw.zones(ctx, &ztx, bar.output, w, h);
+    var scaled = ctx;
+    scaled.config.font_size *= size;
+    scaled.config.padding *= size;
+    scaled.config.gaps = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps)) * size));
+    scaled.config.rounding = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.rounding)) * size));
+
+    const w: f64 = @floatFromInt(width);
+    const h: f64 = @floatFromInt(height);
+    if (ctx.config.style == .solid) try draw.background(scaled, &ztx, w, h);
+    draw.zones(scaled, &ztx, bar.output, w, h);
 
     bar.surface.attach(buf.buffer.?, 0, 0);
-    bar.surface.damageBuffer(0, 0, @intCast(bar.width), @intCast(bar.height));
+    bar.surface.damageBuffer(0, 0, @intCast(width), @intCast(height));
+    if (bar.viewport) |v| v.setDestination(@intCast(bar.width), @intCast(bar.height));
     bar.surface.commit();
 
     buf.busy = true;
@@ -117,14 +150,20 @@ fn layerSurfaceListener(layer_surface: *zwlr.LayerSurfaceV1, event: zwlr.LayerSu
     switch (event) {
         .configure => |ev| {
             layer_surface.ackConfigure(ev.serial);
-            if (ev.width != bar.width or ev.height != bar.height) {
-                for (&bar.buffers) |*b| b.destroy();
-            }
             bar.width = ev.width;
             bar.height = ev.height;
             bar.configured = true;
             bar.dirty = true;
         },
         .closed => bar.closed = true,
+    }
+}
+
+fn fractionalScaleListener(_: *wp.FractionalScaleV1, event: wp.FractionalScaleV1.Event, bar: *Bar) void {
+    switch (event) {
+        .preferred_scale => |ev| {
+            bar.scale = ev.scale;
+            bar.dirty = true;
+        },
     }
 }

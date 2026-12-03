@@ -22,13 +22,13 @@ pub fn main(init: std.process.Init) !void {
     registry.setListener(*listeners.Globals, listeners.registryListener, &globals);
     if (display.roundtrip() != .SUCCESS) return error.RoundtripFailed;
 
-    const compositor = globals.compositor orelse return error.NoWlCompositor;
+    if (globals.compositor == null) return error.NoWlCompositor;
     const shm = globals.shm orelse return error.NoWlShm;
-    const layer_shell = globals.layer_shell orelse return error.NoLayerShell;
+    if (globals.layer_shell == null) return error.NoLayerShell;
 
     var bars: std.ArrayList(*Bar) = .empty;
     for (globals.outputs.items) |output| {
-        const bar = try Bar.create(ctx, compositor, layer_shell, output);
+        const bar = try Bar.create(ctx, &globals, output);
         try bars.append(ctx.arena, bar);
     }
 
