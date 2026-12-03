@@ -49,7 +49,7 @@ fn loadConfig(io: std.Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, envi
     };
 
     var diag: std.zon.parse.Diagnostics = undefined;
-    return std.zon.parse.fromSlice(Config, .{
+    const config = std.zon.parse.fromSlice(Config, .{
         .gpa = gpa,
         .arena = arena,
         .source = try arena.dupeSentinel(u8, bytes, 0),
@@ -58,6 +58,8 @@ fn loadConfig(io: std.Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, envi
         error.ParseZon => diag.fatal(path),
         else => return err,
     };
+    config.validate() catch std.process.exit(1);
+    return config;
 }
 
 fn fontPath(arena: std.mem.Allocator, font: []const u8) ![]const u8 {

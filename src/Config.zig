@@ -1,3 +1,5 @@
+const std = @import("std");
+
 const z2d = @import("z2d");
 
 const Config = @This();
@@ -17,7 +19,7 @@ padding: f64 = 10,
 
 left: []const Module = &.{.window_title},
 center: []const Module = &.{.time},
-right: []const Module = &.{.system, .battery},
+right: []const Module = &.{ .system, .battery },
 groups: []const []const Module = &.{},
 
 time: Time = .{},
@@ -25,6 +27,63 @@ window_title: WindowTitle = .{},
 workspaces: Workspaces = .{},
 system: System = .{},
 battery: Battery = .{},
+
+pub fn validate(config: Config) !void {
+    var ok = true;
+    if (config.font_size <= 0) {
+        std.log.err("font_size must be greater than 0", .{});
+        ok = false;
+    }
+    if (config.system.interval == 0) {
+        std.log.err("system.interval must be greater than 0", .{});
+        ok = false;
+    }
+
+    var used: std.EnumSet(Module) = .empty;
+    for ([_][]const Module{ config.left, config.center, config.right }) |zone| {
+        for (zone) |m| {
+            if (used.contains(m)) {
+                std.log.err("module {t} is used more than once", .{m});
+                ok = false;
+            }
+            used.insert(m);
+        }
+    }
+
+    var grouped: std.EnumSet(Module) = .empty;
+    for (config.groups, 1..) |group, i| {
+        for (group) |m| {
+            if (grouped.contains(m)) {
+                std.log.err("module {t} appears more than once in groups", .{m});
+                ok = false;
+            }
+            grouped.insert(m);
+        }
+        if (!adjacent(config, group)) {
+            std.log.err("the modules of group {d} must be next to each other in the same zone", .{i});
+            ok = false;
+        }
+    }
+
+    const network = std.mem.indexOfAny(System.Indicator, config.system.indicators, &.{ .download, .upload }) != null;
+    if (network and config.system.interface == null) std.log.warn("system: download and upload need interface", .{});
+
+    if (!ok) return error.InvalidConfig;
+}
+
+fn adjacent(config: Config, group: []const Module) bool {
+    if (group.len == 0) return true;
+    for ([_][]const Module{ config.left, config.center, config.right }) |zone| {
+        var min: usize = zone.len;
+        var max: usize = 0;
+        for (group) |m| {
+            const i = std.mem.indexOfScalar(Module, zone, m) orelse break;
+            min = @min(min, i);
+            max = @max(max, i);
+        } else return max - min + 1 == group.len;
+    }
+    return false;
+}
 
 pub const Style = enum { islands, solid };
 
