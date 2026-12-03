@@ -7,6 +7,7 @@ const z2d = @import("z2d");
 const build_options = @import("build_options");
 const Config = @import("Config.zig");
 const Context = @import("Context.zig");
+const Event = @import("input.zig").Event;
 
 // Modules list
 const list = struct {
@@ -87,4 +88,20 @@ pub fn fds(ctx: Context, out: *std.ArrayList(std.posix.pollfd)) !void {
             if (module.fd(ctx)) |fd| try out.append(ctx.arena, .{ .fd = fd, .events = std.posix.POLL.IN, .revents = 0 });
         }
     }
+}
+
+pub fn input(ctx: Context, module: Config.Module, event: Event, output: *wl.Output, x: f64) void {
+    switch (module) {
+        inline else => |m| {
+            const mod = @field(list, @tagName(m));
+            if (comptime @hasDecl(mod, "input")) mod.input(ctx, event, output, x);
+        },
+    }
+}
+
+/// True if the module is clickable
+pub fn clickable(module: Config.Module) bool {
+    return switch (module) {
+        inline else => |m| @hasDecl(@field(list, @tagName(m)), "input"),
+    };
 }

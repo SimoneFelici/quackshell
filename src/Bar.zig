@@ -31,6 +31,9 @@ dirty: bool = true,
 viewport: ?*wp.Viewport,
 scale: u32 = 120,
 
+// Input
+drawn: ?struct { ctx: Context, w: f64, h: f64 } = null,
+
 const Buffer = struct {
     buffer: ?*wl.Buffer = null,
     pixels: []z2d.pixel.ARGB = &.{},
@@ -144,7 +147,8 @@ pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
     const w: f64 = @floatFromInt(width);
     const h: f64 = @floatFromInt(height);
     if (ctx.config.style == .solid) try draw.background(scaled, &ztx, w, h);
-    draw.zones(scaled, &ztx, bar.output, w, h);
+    draw.zones(scaled, &ztx, bar.output, w, h, null);
+    bar.drawn = .{ .ctx = scaled, .w = w, .h = h };
 
     bar.surface.attach(buf.buffer.?, 0, 0);
     bar.surface.damageBuffer(0, 0, @intCast(width), @intCast(height));
@@ -153,6 +157,13 @@ pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
 
     buf.busy = true;
     bar.dirty = false;
+}
+
+pub fn hit(bar: *Bar, x: f64) ?draw.Hit {
+    const drawn = bar.drawn orelse return null;
+    var h: draw.Hit = .{ .x = x * @as(f64, @floatFromInt(bar.scale)) / 120 };
+    draw.zones(drawn.ctx, null, bar.output, drawn.w, drawn.h, &h);
+    return if (h.module != null) h else null;
 }
 
 fn layerSurfaceListener(layer_surface: *zwlr.LayerSurfaceV1, event: zwlr.LayerSurfaceV1.Event, bar: *Bar) void {

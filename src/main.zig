@@ -5,6 +5,7 @@ const wl = wayland.client.wl;
 
 const Bar = @import("Bar.zig");
 const Context = @import("Context.zig");
+const input = @import("input.zig");
 const listeners = @import("listeners.zig");
 const modules = @import("modules.zig");
 
@@ -17,8 +18,11 @@ pub fn main(init: std.process.Init) !void {
     const display = try wl.Display.connect(null);
     defer display.disconnect();
 
+    var bars: std.ArrayList(*Bar) = .empty;
+    var input_state: input.State = .{ .bars = &bars };
+
     const registry = try display.getRegistry();
-    var globals: listeners.Globals = .{ .ctx = ctx };
+    var globals: listeners.Globals = .{ .ctx = ctx, .input = &input_state };
     registry.setListener(*listeners.Globals, listeners.registryListener, &globals);
     if (display.roundtrip() != .SUCCESS) return error.RoundtripFailed;
 
@@ -26,7 +30,6 @@ pub fn main(init: std.process.Init) !void {
     const shm = globals.shm orelse return error.NoWlShm;
     if (globals.layer_shell == null) return error.NoLayerShell;
 
-    var bars: std.ArrayList(*Bar) = .empty;
     for (globals.outputs.items) |output| {
         const bar = try Bar.create(ctx, &globals, output);
         try bars.append(ctx.arena, bar);

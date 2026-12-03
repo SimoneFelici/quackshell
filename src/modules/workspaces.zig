@@ -7,6 +7,7 @@ const z2d = @import("z2d");
 
 const Context = @import("../Context.zig");
 const modules = @import("../modules.zig");
+const Event = @import("../input.zig").Event;
 const rect = @import("../draw.zig").rect;
 const text = @import("../draw.zig").text;
 const textHeight = @import("../draw.zig").textHeight;
@@ -14,6 +15,7 @@ const unit = @import("../draw.zig").unit;
 
 const State = struct {
     gpa: std.mem.Allocator = undefined,
+    manager: ?*ext.WorkspaceManagerV1 = null,
     workspaces: std.ArrayList(*Workspace) = .empty,
 };
 
@@ -25,6 +27,7 @@ const Group = struct {
 // Waiting for ext-workspace-foreign-toplevel-v1, which adds workspace_enter/workspace_leave
 // https://gitlab.freedesktop.org/wayland/wayland-protocols/-/merge_requests/474
 const Workspace = struct {
+    handle: *ext.WorkspaceHandleV1,
     group: ?*Group = null,
     name: []u8 = &.{},
     active: bool = false,
@@ -39,11 +42,7 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64
 
     var pos = x;
     for (state.workspaces.items) |ws| {
-        if (ws.hidden) continue;
-        if (conf.scope == .monitor) {
-            const group = ws.group orelse continue;
-            if (std.mem.indexOfScalar(*wl.Output, group.outputs.items, output) == null) continue;
-        }
+        if (!visible(ctx, ws, output)) continue;
 
         const w = try text(ctx, null, ws.name, 0, 0) + 3 * u;
         if (ztx) |z| {
@@ -61,6 +60,29 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64
     return pos - x;
 }
 
+pub fn input(ctx: Context, event: Event, output: *wl.Output, x: f64) void {
+    if (event != .left) return;
+    const manager = state.manager orelse return;
+
+    var pos: f64 = 0;
+    for (state.workspaces.items) |ws| {
+        if (!visible(ctx, ws, output)) continue;
+        pos += (text(ctx, null, ws.name, 0, 0) catch return) + 3 * unit(ctx);
+        if (x < pos) {
+            ws.handle.activate();
+            manager.commit();
+            return;
+        }
+    }
+}
+
+fn visible(ctx: Context, ws: *const Workspace, output: *wl.Output) bool {
+    if (ws.hidden) return false;
+    if (ctx.config.workspaces.scope == .all) return true;
+    const group = ws.group orelse return false;
+    return std.mem.indexOfScalar(*wl.Output, group.outputs.items, output) != null;
+}
+
 pub fn init(ctx: Context) !void {
     state.gpa = ctx.gpa;
 }
@@ -69,6 +91,7 @@ pub fn bind(_: Context, registry: *wl.Registry, name: u32, interface: [*:0]const
     if (std.mem.orderZ(u8, interface, ext.WorkspaceManagerV1.interface.name) != .eq) return;
     const manager = registry.bind(name, ext.WorkspaceManagerV1, @min(version, 1)) catch return;
     manager.setListener(*State, managerListener, &state);
+    state.manager = manager;
 }
 
 fn managerListener(_: *ext.WorkspaceManagerV1, event: ext.WorkspaceManagerV1.Event, s: *State) void {
@@ -80,7 +103,7 @@ fn managerListener(_: *ext.WorkspaceManagerV1, event: ext.WorkspaceManagerV1.Eve
         },
         .workspace => |ev| {
             const ws = s.gpa.create(Workspace) catch return ev.workspace.destroy();
-            ws.* = .{};
+            ws.* = .{ .handle = ev.workspace };
             s.workspaces.append(s.gpa, ws) catch {
                 s.gpa.destroy(ws);
                 return ev.workspace.destroy();

@@ -27,6 +27,7 @@ window_title: WindowTitle = .{},
 workspaces: Workspaces = .{},
 system: System = .{},
 battery: Battery = .{},
+audio: Audio = .{},
 
 pub fn validate(config: Config) !void {
     var ok = true;
@@ -160,4 +161,9 @@ pub const Battery = struct {
         bluetooth_generic,
         _,
     };
+};
+
+pub const Audio = struct {
+    output_command: []const u8 = "pavucontrol -t 3",
+    input_command: []const u8 = "pavucontrol -t 4",
 };

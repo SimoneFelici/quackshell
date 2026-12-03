@@ -33,6 +33,8 @@ pub fn build(b: *std.Build) void {
     scanner.addSystemProtocol("stable/xdg-shell/xdg-shell.xml");
     scanner.addSystemProtocol("stable/viewporter/viewporter.xml");
     scanner.addSystemProtocol("staging/fractional-scale/fractional-scale-v1.xml");
+    scanner.addSystemProtocol("stable/tablet/tablet-v2.xml");
+    scanner.addSystemProtocol("staging/cursor-shape/cursor-shape-v1.xml");
     scanner.addCustomProtocol(wlr_protocols.path("unstable/wlr-layer-shell-unstable-v1.xml"));
 
     scanner.generate("wl_compositor", 7);
@@ -42,6 +44,8 @@ pub fn build(b: *std.Build) void {
     scanner.generate("zwlr_layer_shell_v1", 5);
     scanner.generate("wp_viewporter", 1);
     scanner.generate("wp_fractional_scale_manager_v1", 1);
+    scanner.generate("wl_seat", 8);
+    scanner.generate("wp_cursor_shape_manager_v1", 1);
 
     if (enabled(modules, .window_title)) {
         scanner.addCustomProtocol(wlr_protocols.path("unstable/wlr-foreign-toplevel-management-unstable-v1.xml"));

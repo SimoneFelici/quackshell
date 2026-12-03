@@ -8,12 +8,17 @@ const z2d = @import("z2d");
 
 const Context = @import("../Context.zig");
 const modules = @import("../modules.zig");
+const Event = @import("../input.zig").Event;
 const text = @import("../draw.zig").text;
 const icon = @import("../draw.zig").icon;
 const unit = @import("../draw.zig").unit;
 
 extern fn pa_cvolume_avg(a: [*c]const pa.cvolume) pa.volume_t;
+extern fn pa_context_set_sink_mute_by_name(c: *pa.context, name: [*:0]const u8, mute: c_int, cb: pa.context_success_cb_t, userdata: ?*anyopaque) ?*pa.operation;
+extern fn pa_context_set_source_mute_by_name(c: *pa.context, name: [*:0]const u8, mute: c_int, cb: pa.context_success_cb_t, userdata: ?*anyopaque) ?*pa.operation;
 const volume_norm: pa.volume_t = 0x10000;
+
+const Item = enum { output, input };
 
 const Volume = struct {
     percent: u32 = 0,
@@ -26,6 +31,7 @@ const Volumes = struct {
 };
 
 var main_loop: *pa.threaded_mainloop = undefined;
+var pulse: *pa.context = undefined;
 var event: i32 = -1;
 
 var shared: Volumes = .{};
@@ -37,10 +43,10 @@ pub fn init(_: Context) !void {
     event = @intCast(rc);
 
     main_loop = try pa.threaded_mainloop.new();
-    const context = try pa.context.new(main_loop.get_api(), "quackshell");
-    context.set_state_callback(onState, null);
-    context.set_subscribe_callback(onEvent, null);
-    try context.connect(null, .{ .NOFAIL = true }, null);
+    pulse = try pa.context.new(main_loop.get_api(), "quackshell");
+    pulse.set_state_callback(onState, null);
+    pulse.set_subscribe_callback(onEvent, null);
+    try pulse.connect(null, .{ .NOFAIL = true }, null);
     try main_loop.start();
 }
 
@@ -63,34 +69,78 @@ pub fn update(_: Context) !?i32 {
 }
 
 pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f64 {
-    const output_icon = if (shown.output) |v| if (v.muted)
-        "\u{f0581}"
-    else if (v.percent < 34)
-        "\u{f057f}"
-    else if (v.percent < 67)
-        "\u{f0580}"
-    else
-        "\u{f057e}" else "";
-    const input_icon = if (shown.input) |v| if (v.muted)
-        "\u{f036d}"
-    else
-        "\u{f036c}" else "";
-
-    const items = [_]struct { ?Volume, []const u8 }{
-        .{ shown.output, output_icon },
-        .{ shown.input, input_icon },
-    };
     var width: ?f64 = null;
-    for (items) |item| {
-        const value = item[0] orelse continue;
-        var buf: [8]u8 = undefined;
-        const str = try std.fmt.bufPrint(&buf, "{d}%", .{value.percent});
-        var pos = x + if (width) |w| w + 2 * unit(ctx) else 0;
-        pos += try icon(ctx, ztx, item[1], pos, y) + unit(ctx);
-        pos += try text(ctx, ztx, str, pos, y);
-        width = pos - x;
+    for ([_]Item{ .output, .input }) |item| {
+        const value = get(shown, item) orelse continue;
+        const pos = x + if (width) |w| w + 2 * unit(ctx) else 0;
+        width = pos - x + try drawItem(ctx, ztx, item, value, pos, y);
     }
     return width;
+}
+
+/// Left runs the command of the config, right toggles the mute
+pub fn input(ctx: Context, ev: Event, _: *wl.Output, x: f64) void {
+    const output_end = if (shown.output) |v| (drawItem(ctx, null, .output, v, 0, 0) catch return) + unit(ctx) else 0;
+    const item: Item = if (x < output_end) .output else .input;
+    if (get(shown, item) == null) return;
+
+    switch (ev) {
+        .left => run(ctx, switch (item) {
+            .output => ctx.config.audio.output_command,
+            .input => ctx.config.audio.input_command,
+        }),
+        .right => {
+            main_loop.lock();
+            defer main_loop.unlock();
+            const value = get(shared, item) orelse return;
+            const op = switch (item) {
+                .output => pa_context_set_sink_mute_by_name(pulse, "@DEFAULT_SINK@", @intFromBool(!value.muted), null, null),
+                .input => pa_context_set_source_mute_by_name(pulse, "@DEFAULT_SOURCE@", @intFromBool(!value.muted), null, null),
+            };
+            if (op) |o| o.unref();
+        },
+        .middle => {},
+    }
+}
+
+fn get(volumes: Volumes, item: Item) ?Volume {
+    return switch (item) {
+        .output => volumes.output,
+        .input => volumes.input,
+    };
+}
+
+/// Draws icon and percentage, returns the width
+/// If NULL returns the width
+fn drawItem(ctx: Context, ztx: ?*z2d.Context, item: Item, value: Volume, x: f64, y: f64) !f64 {
+    const symbol = switch (item) {
+        .output => if (value.muted)
+            "\u{f0581}"
+        else if (value.percent < 34)
+            "\u{f057f}"
+        else if (value.percent < 67)
+            "\u{f0580}"
+        else
+            "\u{f057e}",
+        .input => if (value.muted)
+            "\u{f036d}"
+        else
+            "\u{f036c}",
+    };
+    var buf: [8]u8 = undefined;
+    const str = try std.fmt.bufPrint(&buf, "{d}%", .{value.percent});
+    const w = try icon(ctx, ztx, symbol, x, y) + unit(ctx);
+    return w + try text(ctx, ztx, str, x + w, y);
+}
+
+fn run(ctx: Context, command: []const u8) void {
+    const script = std.fmt.allocPrint(ctx.gpa, "({s}) &", .{command}) catch return;
+    defer ctx.gpa.free(script);
+    var child = std.process.spawn(ctx.io, .{ .argv = &.{ "/bin/sh", "-c", script } }) catch |err| {
+        std.log.err("audio: {s}: {t}", .{ command, err });
+        return;
+    };
+    _ = child.wait(ctx.io) catch {};
 }
 
 fn onState(context: *pa.context, _: ?*anyopaque) callconv(.c) void {
