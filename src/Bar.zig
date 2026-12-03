@@ -86,8 +86,10 @@ pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
         .top => .{ .top = true, .left = true, .right = true },
         .bottom => .{ .bottom = true, .left = true, .right = true },
     });
-    layer_surface.setMargin(0, ctx.config.gaps, 0, ctx.config.gaps);
-    layer_surface.setExclusiveZone(@intCast(height));
+
+    const gaps = ctx.config.gaps;
+    layer_surface.setMargin(@intCast(gaps.top), @intCast(gaps.right), @intCast(gaps.bottom), @intCast(gaps.left));
+    layer_surface.setExclusiveZone(@intCast(height + gaps.top + gaps.bottom));
 
     const viewport = if (globals.viewporter) |v| try v.getViewport(surface) else null;
 
@@ -112,9 +114,9 @@ pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
         if (!b.busy) break b;
     } else return;
 
-    const size = @as(f64, @floatFromInt(bar.scale)) / 120;
-    const width: u32 = @intFromFloat(@round(@as(f64, @floatFromInt(bar.width)) * size));
-    const height: u32 = @intFromFloat(@round(@as(f64, @floatFromInt(bar.height)) * size));
+    const factor = @as(f64, @floatFromInt(bar.scale)) / 120;
+    const width: u32 = @intFromFloat(@round(@as(f64, @floatFromInt(bar.width)) * factor));
+    const height: u32 = @intFromFloat(@round(@as(f64, @floatFromInt(bar.height)) * factor));
     if (buf.width != width or buf.height != height) {
         buf.destroy();
         try buf.create(shm, width, height);
@@ -127,10 +129,17 @@ pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
     defer ztx.deinit();
 
     var scaled = ctx;
-    scaled.config.font_size *= size;
-    scaled.config.padding *= size;
-    scaled.config.gaps = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps)) * size));
-    scaled.config.rounding = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.rounding)) * size));
+    scaled.config.font_size *= factor;
+    scaled.config.padding *= factor;
+    scaled.config.gaps = .{
+        .top = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.top)) * factor)),
+        .right = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.right)) * factor)),
+        .bottom = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.bottom)) * factor)),
+        .left = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.left)) * factor)),
+    };
+    scaled.config.rounding = @intFromFloat(
+        @round(@as(f64, @floatFromInt(ctx.config.rounding)) * factor),
+    );
 
     const w: f64 = @floatFromInt(width);
     const h: f64 = @floatFromInt(height);

@@ -9,7 +9,7 @@ style: Style = .islands,
 
 background: z2d.pixel.ARGB = .{ .a = 255, .r = 0, .g = 0, .b = 255 },
 position: Position = .top,
-gaps: i32 = 5,
+gaps: Gaps = .{},
 rounding: u32 = 6,
 
 font: []const u8 = "monospace",
@@ -86,6 +86,13 @@ fn adjacent(config: Config, group: []const Module) bool {
 }
 
 pub const Style = enum { islands, solid };
+
+pub const Gaps = struct {
+    top: u32 = 5,
+    right: u32 = 5,
+    bottom: u32 = 0,
+    left: u32 = 5,
+};
 
 pub const Position = enum { top, bottom };
 

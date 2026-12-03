@@ -38,7 +38,7 @@ pub fn zones(ctx: Context, ztx: *z2d.Context, output: *wl.Output, w: f64, h: f64
 /// If NULL returns the width
 fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []const Config.Module, start: f64, y: f64, h: f64) f64 {
     const pad = ctx.config.padding;
-    const gap: f64 = if (ctx.config.style == .islands) @floatFromInt(ctx.config.gaps) else 0;
+    const gap: f64 = if (ctx.config.style == .islands) @floatFromInt(ctx.config.gaps.left) else 0;
     var island_start: ?f64 = null;
     var end = start;
     var group: ?usize = null;
