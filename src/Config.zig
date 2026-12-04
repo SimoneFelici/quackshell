@@ -117,6 +117,7 @@ pub const System = struct {
     indicators: []const Indicator = &.{ .cpu, .memory },
     interval: u32 = 5000,
     interface: ?[]const u8 = null,
+    command: []const u8 = "missioncenter",
 
     pub const Indicator = enum { cpu, memory, temperature, download, upload };
 };

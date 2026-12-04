@@ -10,6 +10,8 @@ const modules = @import("../modules.zig");
 const text = @import("../draw.zig").text;
 const icon = @import("../draw.zig").icon;
 const unit = @import("../draw.zig").unit;
+const Event = @import("../input.zig").Event;
+const run = @import("../input.zig").run;
 
 const Indicator = Config.System.Indicator;
 
@@ -174,4 +176,8 @@ fn network(ctx: Context, now: i64) !?Net {
     if (cur.rx < p.rx or cur.tx < p.tx or elapsed <= 0) return null;
     const ms: u64 = @intCast(elapsed);
     return .{ .rx = (cur.rx - p.rx) * 1000 / ms, .tx = (cur.tx - p.tx) * 1000 / ms };
+}
+
+pub fn input(ctx: Context, ev: Event, _: *wl.Output, _: f64) void {
+    if (ev == .left) run(ctx, ctx.config.system.command);
 }

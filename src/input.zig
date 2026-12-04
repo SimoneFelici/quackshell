@@ -6,6 +6,7 @@ const wp = wayland.client.wp;
 
 const Bar = @import("Bar.zig");
 const modules = @import("modules.zig");
+const Context = @import("Context.zig");
 
 pub const Event = enum { left, middle, right };
 
@@ -97,4 +98,15 @@ fn find(state: *State, surface: ?*wl.Surface) ?*Bar {
         if (bar.surface == s) return bar;
     }
     return null;
+}
+
+// run system commands
+pub fn run(ctx: Context, command: []const u8) void {
+    const script = std.fmt.allocPrint(ctx.gpa, "({s}) &", .{command}) catch return;
+    defer ctx.gpa.free(script);
+    var child = std.process.spawn(ctx.io, .{ .argv = &.{ "/bin/sh", "-c", script }, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore }) catch |err| {
+        std.log.err("{s}: {t}", .{ command, err });
+        return;
+    };
+    _ = child.wait(ctx.io) catch {};
 }

@@ -9,13 +9,12 @@ const z2d = @import("z2d");
 const Context = @import("../Context.zig");
 const modules = @import("../modules.zig");
 const Event = @import("../input.zig").Event;
+const run = @import("../input.zig").run;
 const text = @import("../draw.zig").text;
 const icon = @import("../draw.zig").icon;
 const unit = @import("../draw.zig").unit;
 
 extern fn pa_cvolume_avg(a: [*c]const pa.cvolume) pa.volume_t;
-extern fn pa_context_set_sink_mute_by_name(c: *pa.context, name: [*:0]const u8, mute: c_int, cb: pa.context_success_cb_t, userdata: ?*anyopaque) ?*pa.operation;
-extern fn pa_context_set_source_mute_by_name(c: *pa.context, name: [*:0]const u8, mute: c_int, cb: pa.context_success_cb_t, userdata: ?*anyopaque) ?*pa.operation;
 const volume_norm: pa.volume_t = 0x10000;
 
 const Item = enum { output, input };
@@ -31,11 +30,14 @@ const Volumes = struct {
 };
 
 var main_loop: *pa.threaded_mainloop = undefined;
-var pulse: *pa.context = undefined;
+var pulse: ?*pa.context = null;
 var event: i32 = -1;
 
 var shared: Volumes = .{};
 var shown: Volumes = .{};
+
+var lost = false;
+var retry: i64 = 0;
 
 pub fn init(_: Context) !void {
     const rc = linux.eventfd(0, linux.EFD.CLOEXEC | linux.EFD.NONBLOCK);
@@ -43,10 +45,7 @@ pub fn init(_: Context) !void {
     event = @intCast(rc);
 
     main_loop = try pa.threaded_mainloop.new();
-    pulse = try pa.context.new(main_loop.get_api(), "quackshell");
-    pulse.set_state_callback(onState, null);
-    pulse.set_subscribe_callback(onEvent, null);
-    try pulse.connect(null, .{ .NOFAIL = true }, null);
+    try connect();
     try main_loop.start();
 }
 
@@ -54,10 +53,9 @@ pub fn fd(_: Context) ?std.posix.fd_t {
     return event;
 }
 
-pub fn update(_: Context) !?i32 {
+pub fn update(ctx: Context) !?i32 {
     var count: u64 = undefined;
-    const rc = linux.read(event, std.mem.asBytes(&count), @sizeOf(u64));
-    if (@as(isize, @bitCast(rc)) < 0) return null;
+    _ = linux.read(event, std.mem.asBytes(&count), @sizeOf(u64));
 
     main_loop.lock();
     defer main_loop.unlock();
@@ -65,7 +63,16 @@ pub fn update(_: Context) !?i32 {
         shown = shared;
         modules.redraw = true;
     }
-    return null;
+    if (!lost) return null;
+
+    const now = std.Io.Clock.now(.real, ctx.io).toMilliseconds();
+    if (now < retry) return @intCast(retry - now);
+    retry = now + 1000;
+    lost = false;
+    connect() catch {
+        lost = true;
+    };
+    return if (lost) 1000 else null;
 }
 
 pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f64 {
@@ -78,7 +85,7 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f
     return width;
 }
 
-/// Left runs the command of the config, right toggles the mute
+/// Left runs the command, right toggles the mute
 pub fn input(ctx: Context, ev: Event, _: *wl.Output, x: f64) void {
     const output_end = if (shown.output) |v| (drawItem(ctx, null, .output, v, 0, 0) catch return) + unit(ctx) else 0;
     const item: Item = if (x < output_end) .output else .input;
@@ -92,10 +99,11 @@ pub fn input(ctx: Context, ev: Event, _: *wl.Output, x: f64) void {
         .right => {
             main_loop.lock();
             defer main_loop.unlock();
+            const context = pulse orelse return;
             const value = get(shared, item) orelse return;
             const op = switch (item) {
-                .output => pa_context_set_sink_mute_by_name(pulse, "@DEFAULT_SINK@", @intFromBool(!value.muted), null, null),
-                .input => pa_context_set_source_mute_by_name(pulse, "@DEFAULT_SOURCE@", @intFromBool(!value.muted), null, null),
+                .output => context.set_sink_mute_by_name("@DEFAULT_SINK@", @intFromBool(!value.muted), null, null),
+                .input => context.set_source_mute_by_name("@DEFAULT_SOURCE@", @intFromBool(!value.muted), null, null),
             };
             if (op) |o| o.unref();
         },
@@ -133,17 +141,21 @@ fn drawItem(ctx: Context, ztx: ?*z2d.Context, item: Item, value: Volume, x: f64,
     return w + try text(ctx, ztx, str, x + w, y);
 }
 
-fn run(ctx: Context, command: []const u8) void {
-    const script = std.fmt.allocPrint(ctx.gpa, "({s}) &", .{command}) catch return;
-    defer ctx.gpa.free(script);
-    var child = std.process.spawn(ctx.io, .{ .argv = &.{ "/bin/sh", "-c", script } }) catch |err| {
-        std.log.err("audio: {s}: {t}", .{ command, err });
-        return;
-    };
-    _ = child.wait(ctx.io) catch {};
+fn connect() !void {
+    if (pulse) |old| {
+        pulse = null;
+        old.disconnect();
+        old.unref();
+    }
+    const context = try pa.context.new(main_loop.get_api(), "quackshell");
+    context.set_state_callback(onState, null);
+    context.set_subscribe_callback(onEvent, null);
+    pulse = context;
+    try context.connect(null, .{ .NOFAIL = true }, null);
 }
 
 fn onState(context: *pa.context, _: ?*anyopaque) callconv(.c) void {
+    if (pulse != context) return;
     switch (context.get_state()) {
         .READY => {
             if (context.subscribe(.{ .SINK = true, .SOURCE = true, .SERVER = true }, null, null)) |op| op.unref() else |_| {}
@@ -151,6 +163,7 @@ fn onState(context: *pa.context, _: ?*anyopaque) callconv(.c) void {
         },
         .FAILED, .TERMINATED => {
             shared = .{};
+            lost = true;
             notify();
         },
         else => {},
