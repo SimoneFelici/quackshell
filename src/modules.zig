@@ -17,6 +17,7 @@ const list = struct {
     pub const system = if (build_options.system) @import("modules/system.zig") else struct {};
     pub const battery = if (build_options.battery) @import("modules/battery.zig") else struct {};
     pub const audio = if (build_options.audio) @import("modules/audio.zig") else struct {};
+    pub const notifications = if (build_options.notifications) @import("modules/notifications.zig") else struct {};
 };
 
 const all = std.enums.values(Config.Module);
@@ -104,4 +105,33 @@ pub fn clickable(module: Config.Module) bool {
     return switch (module) {
         inline else => |m| @hasDecl(@field(list, @tagName(m)), "input"),
     };
+}
+
+/// Draws the popup of the first module that has one and returns its size, null if none
+/// If NULL returns the size
+pub fn popup(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
+    inline for (all) |m| {
+        const module = @field(list, @tagName(m));
+        if (comptime !@hasDecl(module, "popup")) continue;
+        if (used.contains(m)) {
+            if (try module.popup(ctx, ztx)) |size| return size;
+        }
+    }
+    return null;
+}
+
+/// True if the module has a popup
+pub fn hasPopup(module: Config.Module) bool {
+    return switch (module) {
+        inline else => |m| @hasDecl(@field(list, @tagName(m)), "popup"),
+    };
+}
+
+/// Sends an input event to the module with the popup, x and y are relative to the popup
+pub fn popupInput(ctx: Context, event: Event, x: f64, y: f64) void {
+    inline for (all) |m| {
+        const module = @field(list, @tagName(m));
+        if (comptime !@hasDecl(module, "popupInput")) continue;
+        if (used.contains(m)) return module.popupInput(ctx, event, x, y);
+    }
 }

@@ -5,6 +5,7 @@ const wl = wayland.client.wl;
 const wp = wayland.client.wp;
 
 const Bar = @import("Bar.zig");
+const Popup = @import("Popup.zig");
 const modules = @import("modules.zig");
 const Context = @import("Context.zig");
 
@@ -12,12 +13,15 @@ pub const Event = enum { left, middle, right };
 
 pub const State = struct {
     bars: *const std.ArrayList(*Bar),
+    popup: *Popup,
     cursor_shape: ?*wp.CursorShapeManagerV1 = null,
     cursor: ?*wp.CursorShapeDeviceV1 = null,
     pointer: ?*wl.Pointer = null,
     touch: ?*wl.Touch = null,
     bar: ?*Bar = null,
+    on_popup: bool = false,
     x: f64 = 0,
+    y: f64 = 0,
     serial: u32 = 0,
     shape: wp.CursorShapeDeviceV1.Shape = .default,
 };
@@ -44,26 +48,33 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
     switch (event) {
         .enter => |ev| {
             state.bar = find(state, ev.surface);
+            state.on_popup = ev.surface != null and ev.surface == state.popup.surface;
             state.x = ev.surface_x.toDouble();
+            state.y = ev.surface_y.toDouble();
             state.serial = ev.serial;
             if (state.cursor == null) {
                 if (state.cursor_shape) |manager| state.cursor = manager.getPointer(pointer) catch null;
             }
             setCursor(state, true);
         },
-        .leave => state.bar = null,
+        .leave => {
+            state.bar = null;
+            state.on_popup = false;
+        },
         .motion => |ev| {
             state.x = ev.surface_x.toDouble();
+            state.y = ev.surface_y.toDouble();
             setCursor(state, false);
         },
         .button => |ev| {
             if (ev.state != .pressed) return;
-            send(state.bar, state.x, switch (ev.button) {
+            const button: Event = switch (ev.button) {
                 0x110 => .left,
                 0x111 => .right,
                 0x112 => .middle,
                 else => return,
-            });
+            };
+            if (state.on_popup) state.popup.input(button, state.x, state.y) else send(state.bar, state.x, button);
         },
         else => {},
     }
@@ -71,7 +82,13 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
 
 fn touchListener(_: *wl.Touch, event: wl.Touch.Event, state: *State) void {
     switch (event) {
-        .down => |ev| send(find(state, ev.surface), ev.x.toDouble(), .left),
+        .down => |ev| {
+            if (ev.surface != null and ev.surface == state.popup.surface) {
+                state.popup.input(.left, ev.x.toDouble(), ev.y.toDouble());
+            } else {
+                send(find(state, ev.surface), ev.x.toDouble(), .left);
+            }
+        },
         else => {},
     }
 }
@@ -84,9 +101,11 @@ fn send(bar: ?*Bar, x: f64, event: Event) void {
 
 fn setCursor(state: *State, force: bool) void {
     const cursor = state.cursor orelse return;
-    const bar = state.bar orelse return;
-    const h = bar.hit(state.x);
-    const shape: wp.CursorShapeDeviceV1.Shape = if (h != null and modules.clickable(h.?.module.?)) .pointer else .default;
+    const shape: wp.CursorShapeDeviceV1.Shape = if (state.on_popup) .pointer else shape: {
+        const bar = state.bar orelse return;
+        const h = bar.hit(state.x);
+        break :shape if (h != null and modules.clickable(h.?.module.?)) .pointer else .default;
+    };
     if (!force and shape == state.shape) return;
     cursor.setShape(state.serial, shape);
     state.shape = shape;

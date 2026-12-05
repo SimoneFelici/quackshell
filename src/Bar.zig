@@ -1,5 +1,4 @@
 const std = @import("std");
-const posix = std.posix;
 
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
@@ -8,6 +7,7 @@ const wp = wayland.client.wp;
 
 const z2d = @import("z2d");
 
+const Buffer = @import("Buffer.zig");
 const Context = @import("Context.zig");
 const draw = @import("draw.zig");
 const Globals = @import("listeners.zig").Globals;
@@ -33,49 +33,6 @@ scale: u32 = 120,
 
 // Input
 drawn: ?struct { ctx: Context, w: f64, h: f64 } = null,
-
-const Buffer = struct {
-    buffer: ?*wl.Buffer = null,
-    pixels: []z2d.pixel.ARGB = &.{},
-    width: u32 = 0,
-    height: u32 = 0,
-    busy: bool = false,
-
-    fn create(buf: *Buffer, shm: *wl.Shm, width: u32, height: u32) !void {
-        const stride = width * 4;
-        const len = stride * height;
-
-        const fd = try posix.memfd_create("quackshell", posix.MFD.CLOEXEC);
-        defer _ = posix.system.close(fd);
-        if (posix.errno(posix.system.ftruncate(fd, len)) != .SUCCESS) return error.FtruncateFailed;
-        const data = try posix.mmap(null, len, .{ .READ = true, .WRITE = true }, .{ .TYPE = .SHARED }, fd, 0);
-
-        const pool = try shm.createPool(fd, @intCast(len));
-        defer pool.destroy();
-        const buffer = try pool.createBuffer(0, @intCast(width), @intCast(height), @intCast(stride), .argb8888);
-        buffer.setListener(*Buffer, listener, buf);
-
-        buf.* = .{
-            .buffer = buffer,
-            .pixels = std.mem.bytesAsSlice(z2d.pixel.ARGB, data),
-            .width = width,
-            .height = height,
-        };
-    }
-
-    fn destroy(buf: *Buffer) void {
-        const buffer = buf.buffer orelse return;
-        buffer.destroy();
-        posix.munmap(@alignCast(std.mem.sliceAsBytes(buf.pixels)));
-        buf.* = .{};
-    }
-
-    fn listener(_: *wl.Buffer, event: wl.Buffer.Event, buf: *Buffer) void {
-        switch (event) {
-            .release => buf.busy = false,
-        }
-    }
-};
 
 pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
     const bar = try ctx.arena.create(Bar);
@@ -113,36 +70,17 @@ pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
 /// If the bar is dirty draw in a free buffer
 pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
     if (bar.closed or !bar.configured or !bar.dirty) return;
-    const buf = for (&bar.buffers) |*b| {
-        if (!b.busy) break b;
-    } else return;
 
     const factor = @as(f64, @floatFromInt(bar.scale)) / 120;
     const width: u32 = @intFromFloat(@round(@as(f64, @floatFromInt(bar.width)) * factor));
     const height: u32 = @intFromFloat(@round(@as(f64, @floatFromInt(bar.height)) * factor));
-    if (buf.width != width or buf.height != height) {
-        buf.destroy();
-        try buf.create(shm, width, height);
-    }
-
-    @memset(std.mem.sliceAsBytes(buf.pixels), 0);
+    const buf = try Buffer.get(&bar.buffers, shm, width, height) orelse return;
 
     var sfc = z2d.Surface.initBuffer(.image_surface_argb, null, buf.pixels, @intCast(width), @intCast(height));
     var ztx = z2d.Context.init(ctx.io, ctx.gpa, &sfc);
     defer ztx.deinit();
 
-    var scaled = ctx;
-    scaled.config.font_size *= factor;
-    scaled.config.padding *= factor;
-    scaled.config.gaps = .{
-        .top = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.top)) * factor)),
-        .right = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.right)) * factor)),
-        .bottom = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.bottom)) * factor)),
-        .left = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.left)) * factor)),
-    };
-    scaled.config.rounding = @intFromFloat(
-        @round(@as(f64, @floatFromInt(ctx.config.rounding)) * factor),
-    );
+    const scaled = ctx.scaled(factor);
 
     const w: f64 = @floatFromInt(width);
     const h: f64 = @floatFromInt(height);

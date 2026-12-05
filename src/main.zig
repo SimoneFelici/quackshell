@@ -5,6 +5,7 @@ const wl = wayland.client.wl;
 
 const Bar = @import("Bar.zig");
 const Context = @import("Context.zig");
+const Popup = @import("Popup.zig");
 const input = @import("input.zig");
 const listeners = @import("listeners.zig");
 const modules = @import("modules.zig");
@@ -19,7 +20,8 @@ pub fn main(init: std.process.Init) !void {
     defer display.disconnect();
 
     var bars: std.ArrayList(*Bar) = .empty;
-    var input_state: input.State = .{ .bars = &bars };
+    var popup: Popup = .{};
+    var input_state: input.State = .{ .bars = &bars, .popup = &popup };
 
     const registry = try display.getRegistry();
     var globals: listeners.Globals = .{ .ctx = ctx, .input = &input_state };
@@ -45,8 +47,10 @@ pub fn main(init: std.process.Init) !void {
         if (modules.redraw) {
             modules.redraw = false;
             for (bars.items) |bar| bar.dirty = true;
+            popup.dirty = true;
         }
         for (bars.items) |bar| try bar.update(ctx, shm);
+        popup.update(ctx, &globals) catch |err| std.log.err("popup: {t}", .{err});
 
         while (!display.prepareRead()) {
             if (display.dispatchPending() != .SUCCESS) return error.DispatchFailed;

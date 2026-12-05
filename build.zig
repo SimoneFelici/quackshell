@@ -56,7 +56,7 @@ pub fn build(b: *std.Build) void {
         scanner.generate("ext_workspace_manager_v1", 1);
     }
 
-    const symbols = if (enabled(modules, .system) or enabled(modules, .battery)) b.lazyDependency("nerd_fonts_symbols", .{}) else null;
+    const symbols = if (enabled(modules, .system) or enabled(modules, .battery) or enabled(modules, .audio)) b.lazyDependency("nerd_fonts_symbols", .{}) else null;
 
     // Dependencies
     const z2d = b.dependency("z2d", .{
@@ -74,7 +74,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }) else null;
 
-    const goose = if (enabled(modules, .battery)) b.lazyDependency("goose", .{
+    const goose = if (enabled(modules, .battery) or enabled(modules, .notifications)) b.lazyDependency("goose", .{
         .target = target,
         .optimize = optimize,
     }) else null;
