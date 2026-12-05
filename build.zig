@@ -84,6 +84,14 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }) else null;
 
+    const zigimg = if (enabled(modules, .notifications)) b.lazyDependency("zigimg", .{
+        .target = target,
+        .optimize = optimize,
+        .default_disable_formats = true,
+        .png = true,
+        .jpeg = true,
+    }) else null;
+
     const exe = b.addExecutable(.{
         .name = "quackshell",
         .root_module = b.createModule(.{
@@ -102,6 +110,7 @@ pub fn build(b: *std.Build) void {
     if (zeit) |dep| exe.root_module.addImport("zeit", dep.module("zeit"));
     if (goose) |dep| exe.root_module.addImport("goose", dep.module("goose"));
     if (pulseaudio) |dep| exe.root_module.addImport("pulseaudio", dep.module("pulseaudio"));
+    if (zigimg) |dep| exe.root_module.addImport("zigimg", dep.module("zigimg"));
 
     exe.root_module.addOptions("build_options", options);
     exe.root_module.linkSystemLibrary("wayland-client", .{});

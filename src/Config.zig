@@ -28,6 +28,12 @@ workspaces: Workspaces = .{},
 system: System = .{},
 battery: Battery = .{},
 audio: Audio = .{},
+notifications: Notifications = .{},
+
+pub const Notifications = struct {
+    timeout: u32 = 5000,
+    lines: u32 = 5,
+};
 
 pub fn validate(config: Config) !void {
     var ok = true;

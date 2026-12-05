@@ -17,8 +17,8 @@
             .hash = "N-V-__8AAMu4AQDm8emc7YzJVZYBrDgPferIyxOTVf3F4ypQ",
         },
         .z2d = .{
-            .url = "git+https://github.com/vancluever/z2d?ref=main#4249817f60a3a28a37bfba39b3a2603a17f65409",
-            .hash = "z2d-0.14.0-j5P_HrqpFADgE6Co-ehCg8K6PjPRlTKvRxyMdfUE2qkD",
+            .url = "git+https://github.com/vancluever/z2d#19840e58e21fb7ef63954b1133e6f72ac436a10d",
+            .hash = "z2d-0.14.0-j5P_HgrRFADXcNCYU6hDjywxSMhY-xrxDx-CHpQLtrhi",
         },
         .goose = .{
             .url = "git+https://github.com/luxluth/goose.git?ref=master#d97a2cd849f8bfd9f07ad00fca896b677cc6ec50",
@@ -46,6 +46,11 @@
         .pulseaudio = .{
             .url = "git+https://github.com/andrewrk/pulseaudio#b6ff9a7da57592609adbfad000039b0c01f26344",
             .hash = "pulseaudio-16.1.1-10-mk_62DNlNwCDcTJ5iGhTxeCoetuAFKE1FrYNw5AErtX-",
+            .lazy = true,
+        },
+        .zigimg = .{
+            .url = "git+https://github.com/zigimg/zigimg.git#8e1a3e7d5ca9aa7adf6d140cfab77b3116d78996",
+            .hash = "zigimg-0.1.0-8_eo2sGiGABl9TusuDzZXRfqMULBfbbpfqcR8gWw8sxx",
             .lazy = true,
         },
     },

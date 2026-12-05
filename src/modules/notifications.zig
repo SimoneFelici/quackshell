@@ -6,7 +6,9 @@ const GVariant = goose.core.value.GVariant;
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
 const z2d = @import("z2d");
+const zigimg = @import("zigimg");
 
+const Config = @import("../Config.zig");
 const Context = @import("../Context.zig");
 const Event = @import("../input.zig").Event;
 const modules = @import("../modules.zig");
@@ -20,8 +22,8 @@ const name = "org.freedesktop.Notifications";
 const path = "/org/freedesktop/Notifications";
 
 const width = 20;
-const default_timeout = 5000;
 const default_icon = "\u{f009a}";
+const max_size = 128;
 
 const Notification = struct {
     arena: std.heap.ArenaAllocator,
@@ -30,13 +32,7 @@ const Notification = struct {
     body: []const u8,
     expires: ?i64,
     default: bool,
-    image: Image,
-};
-
-const Image = union(enum) {
-    pixels: Pixels,
-    path: []const u8,
-    none,
+    image: ?Pixels,
 };
 
 const Pixels = struct {
@@ -48,6 +44,7 @@ const Pixels = struct {
 var conn: goose.Connection = undefined;
 var gpa: std.mem.Allocator = undefined;
 var io: std.Io = undefined;
+var config: Config.Notifications = undefined;
 var next_id: u32 = 1;
 
 var shown: std.ArrayList(Notification) = .empty;
@@ -67,7 +64,7 @@ const Server = struct {
         defer arena.deinit();
         var decoder = goose.message.BodyDecoder.fromMessage(arena.allocator(), msg);
 
-        _ = try decoder.decode(GStr);
+        const app_name = try decoder.decode(GStr);
         const replaces_id = try decoder.decode(u32);
         const app_icon = try decoder.decode(GStr);
         const summary = try decoder.decode(GStr);
@@ -81,8 +78,9 @@ const Server = struct {
         } else false;
 
         const critical = if (hints.get("urgency")) |u| u == .byte and u.byte == 2 else false;
+        const ms: i64 = if (timeout >= 0) timeout else if (critical) 0 else config.timeout;
         const now = std.Io.Clock.now(.real, io).toMilliseconds();
-        const expires: ?i64 = if (timeout > 0) now + timeout else if (timeout == 0 or critical) null else now + default_timeout;
+        const expires: ?i64 = if (ms > 0) now + ms else null;
 
         var id = replaces_id;
         if (id == 0) {
@@ -90,18 +88,12 @@ const Server = struct {
             next_id += 1;
         }
 
-        var entry: Notification = .{ .arena = .init(gpa), .id = id, .summary = &.{}, .body = &.{}, .expires = expires, .default = default, .image = .none };
+        var entry: Notification = .{ .arena = .init(gpa), .id = id, .summary = &.{}, .body = &.{}, .expires = expires, .default = default, .image = null };
         errdefer entry.arena.deinit();
         const alloc = entry.arena.allocator();
         entry.summary = try alloc.dupe(u8, summary.s);
         entry.body = try alloc.dupe(u8, body.s);
-        if (hints.get("image-data")) |v| {
-            entry.image = try imageData(alloc, v);
-        } else if (hints.get("image-path")) |v| {
-            if (v == .string) entry.image = .{ .path = try alloc.dupe(u8, v.string.s) };
-        } else if (app_icon.s.len > 0) {
-            entry.image = .{ .path = try alloc.dupe(u8, app_icon.s) };
-        }
+        entry.image = try loadImage(alloc, hints, &.{ hint(hints, "image-path"), app_icon.s, hint(hints, "desktop-entry"), app_name.s });
 
         if (find(id)) |old| {
             shown.items[old].arena.deinit();
@@ -129,6 +121,7 @@ const Server = struct {
 pub fn init(ctx: Context) !void {
     gpa = ctx.gpa;
     io = ctx.io;
+    config = ctx.config.notifications;
     conn = try goose.Connection.initWithBackend(ctx.gpa, .Session, ctx.io, ctx.environ, .poll);
 
     const bus = goose.proxy.Proxy.init(&conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
@@ -201,8 +194,8 @@ fn notification(ctx: Context, ztx: ?*z2d.Context, n: Notification, top: f64) !f6
     const w = width * ctx.config.font_size;
     const image = try drawImage(ctx, ztx, n.image, pad, top + pad);
     const x = pad + image + 2 * unit(ctx);
-    var y = try paragraph(ctx, ztx, n.summary, x, top + pad, w - x - pad);
-    y = try paragraph(ctx, ztx, n.body, x, y, w - x - pad);
+    var y = try paragraph(ctx, ztx, n.summary, x, top + pad, w - x - pad, 0);
+    y = try paragraph(ctx, ztx, n.body, x, y, w - x - pad, ctx.config.notifications.lines);
     y = @max(y, top + pad + image) + pad;
 
     if (ztx) |z| {
@@ -217,26 +210,102 @@ fn notification(ctx: Context, ztx: ?*z2d.Context, n: Notification, top: f64) !f6
 
 /// Draws the image and returns its width
 /// If NULL returns the width
-fn drawImage(ctx: Context, ztx: ?*z2d.Context, image: Image, x: f64, y: f64) !f64 {
-    return (switch (image) {
-        .pixels => |p| drawPixels(ctx, ztx, p, x, y),
-        .path => |p| drawPath(ctx, ztx, p, x, y),
-        .none => error.NoImage,
-    }) catch icon(ctx, ztx, default_icon, x, y);
-}
-
-fn drawPixels(ctx: Context, ztx: ?*z2d.Context, p: Pixels, x: f64, y: f64) !f64 {
+fn drawImage(ctx: Context, ztx: ?*z2d.Context, pixels: ?Pixels, x: f64, y: f64) !f64 {
+    const p = pixels orelse return icon(ctx, ztx, default_icon, x, y);
     const size: usize = @intFromFloat(@round(2 * textHeight(ctx)));
     const z = ztx orelse return @floatFromInt(size);
 
-    const scaled = try ctx.gpa.alloc(z2d.pixel.ARGB, size * size);
-    defer ctx.gpa.free(scaled);
-    for (0..size) |dy| {
-        const y0 = dy * p.height / size;
-        const y1 = @max(y0 + 1, (dy + 1) * p.height / size);
-        for (0..size) |dx| {
-            const x0 = dx * p.width / size;
-            const x1 = @max(x0 + 1, (dx + 1) * p.width / size);
+    const w, const h = fitSize(p, size);
+    var sfc = try z2d.Surface.init(.image_surface_argb, ctx.gpa, @intCast(w), @intCast(h));
+    defer sfc.deinit(ctx.gpa);
+    scale(p, std.mem.bytesAsSlice(z2d.pixel.ARGB, sfc.image_surface_argb.buf), w, h);
+    const left = x + @as(f64, @floatFromInt(size - w)) / 2;
+    const top = y + @as(f64, @floatFromInt(size - h)) / 2;
+    z.surface.composite(&sfc, .src_over, @intFromFloat(left), @intFromFloat(top), .{});
+    return @floatFromInt(size);
+}
+
+fn loadImage(alloc: std.mem.Allocator, hints: std.StringHashMap(GVariant), candidates: []const []const u8) !?Pixels {
+    const original = (if (hints.get("image-data")) |v| try imageData(v) else null) orelse for (candidates) |c| {
+        if (c.len == 0) continue;
+        if (load(c) catch |err| blk: {
+            std.log.warn("notifications: {s}: {t}", .{ c, err });
+            break :blk null;
+        }) |p| break p;
+    } else return null;
+    defer gpa.free(original.data);
+    const w, const h = fitSize(original, @min(max_size, @max(original.width, original.height)));
+    const data = try alloc.alloc(z2d.pixel.ARGB, w * h);
+    scale(original, data, w, h);
+    return .{ .width = w, .height = h, .data = data };
+}
+
+fn hint(hints: std.StringHashMap(GVariant), key: []const u8) []const u8 {
+    const v = hints.get(key) orelse return "";
+    return if (v == .string) v.string.s else "";
+}
+
+fn imageData(v: GVariant) !?Pixels {
+    if (v != .tuple or v.tuple.len != 7) return null;
+    const f = v.tuple;
+    if (f[0] != .int32 or f[1] != .int32 or f[2] != .int32 or f[3] != .boolean or f[4] != .int32 or f[5] != .int32 or f[6] != .array) return null;
+
+    const w = std.math.cast(usize, f[0].int32) orelse return null;
+    const h = std.math.cast(usize, f[1].int32) orelse return null;
+    const stride = std.math.cast(usize, f[2].int32) orelse return null;
+    const channels: usize = if (f[3].boolean) 4 else 3;
+    const bytes = f[6].array;
+    if (w == 0 or h == 0 or f[4].int32 != 8 or std.math.cast(usize, f[5].int32) != channels) return null;
+    if (stride < w * channels or bytes.len < stride * (h - 1) + w * channels or bytes[0] != .byte) return null;
+
+    const data = try gpa.alloc(z2d.pixel.ARGB, w * h);
+    for (0..h) |y| {
+        for (0..w) |x| {
+            const i = y * stride + x * channels;
+            const px: z2d.pixel.ARGB = .{
+                .r = bytes[i].byte,
+                .g = bytes[i + 1].byte,
+                .b = bytes[i + 2].byte,
+                .a = if (channels == 4) bytes[i + 3].byte else 255,
+            };
+            data[y * w + x] = px.multiply();
+        }
+    }
+    return .{ .width = w, .height = h, .data = data };
+}
+
+fn load(str: []const u8) !?Pixels {
+    const file = if (std.mem.startsWith(u8, str, "file://")) str["file://".len..] else str;
+    // TODO: a name in the icon theme
+    if (!std.mem.startsWith(u8, file, "/")) return null;
+
+    var buffer: [4096]u8 = undefined;
+    var img = try zigimg.Image.fromFilePath(gpa, io, file, &buffer);
+    defer img.deinit(gpa);
+    try img.convert(gpa, .rgba32);
+
+    const data = try gpa.alloc(z2d.pixel.ARGB, img.width * img.height);
+    for (img.pixels.rgba32, data) |px, *d| {
+        const argb: z2d.pixel.ARGB = .{ .r = px.r, .g = px.g, .b = px.b, .a = px.a };
+        d.* = argb.multiply();
+    }
+    return .{ .width = img.width, .height = img.height, .data = data };
+}
+
+fn fitSize(p: Pixels, size: usize) [2]usize {
+    return .{
+        @max(1, if (p.width >= p.height) size else size * p.width / p.height),
+        @max(1, if (p.height >= p.width) size else size * p.height / p.width),
+    };
+}
+
+fn scale(p: Pixels, out: []z2d.pixel.ARGB, w: usize, h: usize) void {
+    for (0..h) |dy| {
+        const y0 = dy * p.height / h;
+        const y1 = @max(y0 + 1, (dy + 1) * p.height / h);
+        for (0..w) |dx| {
+            const x0 = dx * p.width / w;
+            const x1 = @max(x0 + 1, (dx + 1) * p.width / w);
             var a: u32 = 0;
             var r: u32 = 0;
             var g: u32 = 0;
@@ -250,55 +319,19 @@ fn drawPixels(ctx: Context, ztx: ?*z2d.Context, p: Pixels, x: f64, y: f64) !f64 
                 }
             }
             const n: u32 = @intCast((x1 - x0) * (y1 - y0));
-            scaled[dy * size + dx] = .{ .a = @intCast(a / n), .r = @intCast(r / n), .g = @intCast(g / n), .b = @intCast(b / n) };
+            out[dy * w + dx] = .{ .a = @intCast(a / n), .r = @intCast(r / n), .g = @intCast(g / n), .b = @intCast(b / n) };
         }
     }
-
-    var sfc = z2d.Surface.initBuffer(.image_surface_argb, null, scaled, @intCast(size), @intCast(size));
-    z.surface.composite(&sfc, .src_over, @intFromFloat(x), @intFromFloat(y), .{});
-    return @floatFromInt(size);
 }
 
-/// TODO
-fn drawPath(_: Context, _: ?*z2d.Context, _: []const u8, _: f64, _: f64) !f64 {
-    return error.NotImplemented;
-}
-
-fn imageData(alloc: std.mem.Allocator, v: GVariant) !Image {
-    if (v != .tuple or v.tuple.len != 7) return .none;
-    const f = v.tuple;
-    if (f[0] != .int32 or f[1] != .int32 or f[2] != .int32 or f[3] != .boolean or f[4] != .int32 or f[5] != .int32 or f[6] != .array) return .none;
-
-    const w = std.math.cast(usize, f[0].int32) orelse return .none;
-    const h = std.math.cast(usize, f[1].int32) orelse return .none;
-    const stride = std.math.cast(usize, f[2].int32) orelse return .none;
-    const channels: usize = if (f[3].boolean) 4 else 3;
-    const bytes = f[6].array;
-    if (w == 0 or h == 0 or f[4].int32 != 8 or std.math.cast(usize, f[5].int32) != channels) return .none;
-    if (stride < w * channels or bytes.len < stride * (h - 1) + w * channels or bytes[0] != .byte) return .none;
-
-    const data = try alloc.alloc(z2d.pixel.ARGB, w * h);
-    for (0..h) |y| {
-        for (0..w) |x| {
-            const i = y * stride + x * channels;
-            const px: z2d.pixel.ARGB = .{
-                .r = bytes[i].byte,
-                .g = bytes[i + 1].byte,
-                .b = bytes[i + 2].byte,
-                .a = if (channels == 4) bytes[i + 3].byte else 255,
-            };
-            data[y * w + x] = px.multiply();
-        }
-    }
-    return .{ .pixels = .{ .width = w, .height = h, .data = data } };
-}
-
-fn paragraph(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64, max_width: f64) !f64 {
+/// Draws str wrapped at max_width
+/// If NULL returns the y
+fn paragraph(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64, max_width: f64, max_rows: u32) !f64 {
     const space = try text(ctx, null, " ", 0, 0);
-    var row_y = y;
+    var rows: u32 = 0;
+    var row_x: f64 = 0;
     var lines = std.mem.splitScalar(u8, str, '\n');
     while (lines.next()) |line| {
-        var row_x: f64 = 0;
         var words = std.mem.tokenizeScalar(u8, line, ' ');
         while (words.next()) |word| {
             var rest = word;
@@ -313,21 +346,25 @@ fn paragraph(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64, 
                     w = try text(ctx, null, part, 0, 0);
                 }
                 if (row_x > 0 and row_x + w > max_width) {
+                    rows += 1;
                     row_x = 0;
-                    row_y += textHeight(ctx);
                 }
-                if (ztx != null) _ = try text(ctx, ztx, part, x + row_x, row_y);
+                if (max_rows > 0 and rows == max_rows) return y + @as(f64, @floatFromInt(rows)) * textHeight(ctx);
+                if (ztx != null) _ = try text(ctx, ztx, part, x + row_x, y + @as(f64, @floatFromInt(rows)) * textHeight(ctx));
                 row_x += w + space;
                 rest = rest[part.len..];
                 if (rest.len > 0) {
+                    rows += 1;
                     row_x = 0;
-                    row_y += textHeight(ctx);
                 }
             }
         }
-        if (row_x > 0) row_y += textHeight(ctx);
+        if (row_x > 0) {
+            rows += 1;
+            row_x = 0;
+        }
     }
-    return row_y;
+    return y + @as(f64, @floatFromInt(rows)) * textHeight(ctx);
 }
 
 /// Remove notification

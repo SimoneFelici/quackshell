@@ -1,4 +1,4 @@
-//! A layer-shell surface drawn with z2d at the scale of its monitor, shared by Bar and Popup
+const std = @import("std");
 
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
@@ -71,7 +71,7 @@ pub fn begin(layer: *Layer, ctx: Context, shm: *wl.Shm) !?Frame {
     const buf = try Buffer.get(&layer.buffers, shm, width, height) orelse return null;
     return .{
         .buffer = buf,
-        .surface = z2d.Surface.initBuffer(.image_surface_argb, null, buf.pixels, @intCast(width), @intCast(height)),
+        .surface = z2d.Surface.initBuffer(.image_surface_argb, null, std.mem.sliceAsBytes(buf.pixels), @intCast(width), @intCast(height)),
         .ctx = ctx.scaled(factor),
         .width = @floatFromInt(width),
         .height = @floatFromInt(height),

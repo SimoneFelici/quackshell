@@ -22,7 +22,6 @@ pub fn get(buffers: *[2]Buffer, shm: *wl.Shm, width: u32, height: u32) !?*Buffer
         buf.destroy();
         try buf.create(shm, width, height);
     }
-    @memset(std.mem.sliceAsBytes(buf.pixels), 0);
     return buf;
 }
 
