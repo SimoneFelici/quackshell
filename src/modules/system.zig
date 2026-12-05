@@ -82,7 +82,7 @@ pub fn update(ctx: Context) !?i32 {
             };
             if (!std.meta.eql(values.get(indicator), value)) {
                 values.set(indicator, value);
-                modules.redraw = true;
+                modules.redraw_module = true;
             }
         }
     }

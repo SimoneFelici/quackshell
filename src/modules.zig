@@ -22,7 +22,8 @@ const list = struct {
 
 const all = std.enums.values(Config.Module);
 
-pub var redraw = false;
+pub var redraw_module = false;
+pub var redraw_popup = false;
 
 var used: std.EnumSet(Config.Module) = .empty;
 
@@ -107,27 +108,19 @@ pub fn clickable(module: Config.Module) bool {
     };
 }
 
-/// Draws the popup of the first module that has one and returns its size, null if none
-/// If NULL returns the size
-pub fn popup(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
+/// Draws the popup of the first module, returns module and size
+/// If NULL returns the module and the size
+pub fn popup(ctx: Context, ztx: ?*z2d.Context) !?struct { Config.Module, [2]f64 } {
     inline for (all) |m| {
         const module = @field(list, @tagName(m));
         if (comptime !@hasDecl(module, "popup")) continue;
         if (used.contains(m)) {
-            if (try module.popup(ctx, ztx)) |size| return size;
+            if (try module.popup(ctx, ztx)) |size| return .{ m, size };
         }
     }
     return null;
 }
 
-/// True if the module has a popup
-pub fn hasPopup(module: Config.Module) bool {
-    return switch (module) {
-        inline else => |m| @hasDecl(@field(list, @tagName(m)), "popup"),
-    };
-}
-
-/// Sends an input event to the module with the popup, x and y are relative to the popup
 pub fn popupInput(ctx: Context, event: Event, x: f64, y: f64) void {
     inline for (all) |m| {
         const module = @field(list, @tagName(m));

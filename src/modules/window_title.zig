@@ -80,12 +80,12 @@ fn handleListener(handle: *zwlr.ForeignToplevelHandleV1, event: zwlr.ForeignTopl
                 state.active = null;
             }
             toplevel.activated = toplevel.pending_activated;
-            if (state.active != previous or state.active == toplevel) modules.redraw = true;
+            if (state.active != previous or state.active == toplevel) modules.redraw_module = true;
         },
         .closed => {
             if (state.active == toplevel) {
                 state.active = null;
-                modules.redraw = true;
+                modules.redraw_module = true;
             }
             state.gpa.free(toplevel.title);
             state.gpa.destroy(toplevel);

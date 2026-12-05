@@ -14,7 +14,6 @@ width: u32 = 0,
 height: u32 = 0,
 busy: bool = false,
 
-/// A cleared buffer of the size, null if the compositor holds both
 pub fn get(buffers: *[2]Buffer, shm: *wl.Shm, width: u32, height: u32) !?*Buffer {
     const buf = for (buffers) |*b| {
         if (!b.busy) break b;

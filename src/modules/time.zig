@@ -27,7 +27,7 @@ pub fn update(ctx: Context) !?i32 {
     if (!std.mem.eql(u8, str, buf[0..len])) {
         @memcpy(buf[0..str.len], str);
         len = str.len;
-        modules.redraw = true;
+        modules.redraw_module = true;
     }
 
     const fmt = ctx.config.time.format;

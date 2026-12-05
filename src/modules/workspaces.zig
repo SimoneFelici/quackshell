@@ -110,7 +110,7 @@ fn managerListener(_: *ext.WorkspaceManagerV1, event: ext.WorkspaceManagerV1.Eve
             };
             ev.workspace.setListener(*Workspace, workspaceListener, ws);
         },
-        .done => modules.redraw = true,
+        .done => modules.redraw_module = true,
         .finished => {},
     }
 }

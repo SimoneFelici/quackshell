@@ -61,7 +61,7 @@ pub fn update(ctx: Context) !?i32 {
     defer main_loop.unlock();
     if (!std.meta.eql(shared, shown)) {
         shown = shared;
-        modules.redraw = true;
+        modules.redraw_module = true;
     }
     if (!lost) return null;
 

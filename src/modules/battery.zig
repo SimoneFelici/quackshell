@@ -133,6 +133,6 @@ fn read(ctx: Context) !void {
     if (n != count or !std.meta.eql(new, devices)) {
         devices = new;
         count = n;
-        modules.redraw = true;
+        modules.redraw_module = true;
     }
 }

@@ -48,7 +48,7 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
     switch (event) {
         .enter => |ev| {
             state.bar = find(state, ev.surface);
-            state.on_popup = ev.surface != null and ev.surface == state.popup.surface;
+            state.on_popup = state.popup.has(ev.surface);
             state.x = ev.surface_x.toDouble();
             state.y = ev.surface_y.toDouble();
             state.serial = ev.serial;
@@ -83,7 +83,7 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
 fn touchListener(_: *wl.Touch, event: wl.Touch.Event, state: *State) void {
     switch (event) {
         .down => |ev| {
-            if (ev.surface != null and ev.surface == state.popup.surface) {
+            if (state.popup.has(ev.surface)) {
                 state.popup.input(.left, ev.x.toDouble(), ev.y.toDouble());
             } else {
                 send(find(state, ev.surface), ev.x.toDouble(), .left);
@@ -114,7 +114,7 @@ fn setCursor(state: *State, force: bool) void {
 fn find(state: *State, surface: ?*wl.Surface) ?*Bar {
     const s = surface orelse return null;
     for (state.bars.items) |bar| {
-        if (bar.surface == s) return bar;
+        if (bar.layer.surface == s) return bar;
     }
     return null;
 }

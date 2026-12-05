@@ -11,6 +11,7 @@ const Context = @import("../Context.zig");
 const Event = @import("../input.zig").Event;
 const modules = @import("../modules.zig");
 const text = @import("../draw.zig").text;
+const icon = @import("../draw.zig").icon;
 const textHeight = @import("../draw.zig").textHeight;
 const unit = @import("../draw.zig").unit;
 const rect = @import("../draw.zig").rect;
@@ -18,19 +19,30 @@ const rect = @import("../draw.zig").rect;
 const name = "org.freedesktop.Notifications";
 const path = "/org/freedesktop/Notifications";
 
-/// Width of the popup, in font sizes
 const width = 20;
-/// Milliseconds, when the app does not choose
 const default_timeout = 5000;
+const default_icon = "\u{f009a}";
 
 const Notification = struct {
+    arena: std.heap.ArenaAllocator,
     id: u32,
     summary: []const u8,
     body: []const u8,
-    /// Milliseconds of the real clock, null never expires
     expires: ?i64,
-    /// The app has an action for a click on the notification
     default: bool,
+    image: Image,
+};
+
+const Image = union(enum) {
+    pixels: Pixels,
+    path: []const u8,
+    none,
+};
+
+const Pixels = struct {
+    width: usize,
+    height: usize,
+    data: []z2d.pixel.ARGB,
 };
 
 var conn: goose.Connection = undefined;
@@ -38,45 +50,36 @@ var gpa: std.mem.Allocator = undefined;
 var io: std.Io = undefined;
 var next_id: u32 = 1;
 
-/// Newest first
 var shown: std.ArrayList(Notification) = .empty;
 
 var closed_signal: goose.Signal(struct { u32, u32 }) = .{ .name = "NotificationClosed", .interface = name, .path = path };
 var action_signal: goose.Signal(struct { u32, GStr }) = .{ .name = "ActionInvoked", .interface = name, .path = path };
 
-/// Why a notification was closed, sent with NotificationClosed
 const Reason = enum(u32) { expired = 1, dismissed = 2, closed = 3 };
 
-/// org.freedesktop.Notifications, the methods are called by goose
 const Server = struct {
     pub fn init(_: *goose.Connection, _: void) Server {
         return .{};
     }
 
-    /// Decoded by hand, so everything the decoder allocates goes in one arena
     pub fn Notify(_: *Server, msg: goose.core.Message) !u32 {
         var arena: std.heap.ArenaAllocator = .init(gpa);
         defer arena.deinit();
         var decoder = goose.message.BodyDecoder.fromMessage(arena.allocator(), msg);
 
-        _ = try decoder.decode(GStr); // app_name
+        _ = try decoder.decode(GStr);
         const replaces_id = try decoder.decode(u32);
-        _ = try decoder.decode(GStr); // app_icon
-        const summary = try gpa.dupe(u8, (try decoder.decode(GStr)).s);
-        errdefer gpa.free(summary);
-        const body = try gpa.dupe(u8, (try decoder.decode(GStr)).s);
-        errdefer gpa.free(body);
-        // Pairs of key and label
+        const app_icon = try decoder.decode(GStr);
+        const summary = try decoder.decode(GStr);
+        const body = try decoder.decode(GStr);
         const actions = try decoder.decode([]const GStr);
-        var default = false;
-        var i: usize = 0;
-        while (i < actions.len) : (i += 2) {
-            if (std.mem.eql(u8, actions[i].s, "default")) default = true;
-        }
-        const hints = try decoder.decode(std.StringHashMap(GVariant));
+        const hints = try decoder.decodeAlloc(std.StringHashMap(GVariant));
         const timeout = try decoder.decode(i32);
 
-        // -1 is the default, 0 never, critical notifications stay until closed
+        const default = for (0..actions.len / 2) |i| {
+            if (std.mem.eql(u8, actions[2 * i].s, "default")) break true;
+        } else false;
+
         const critical = if (hints.get("urgency")) |u| u == .byte and u.byte == 2 else false;
         const now = std.Io.Clock.now(.real, io).toMilliseconds();
         const expires: ?i64 = if (timeout > 0) now + timeout else if (timeout == 0 or critical) null else now + default_timeout;
@@ -87,20 +90,26 @@ const Server = struct {
             next_id += 1;
         }
 
-        const existing = for (shown.items) |*n| {
-            if (n.id == id) break n;
-        } else null;
-        if (existing) |n| {
-            gpa.free(n.summary);
-            gpa.free(n.body);
-            n.summary = summary;
-            n.body = body;
-            n.expires = expires;
-            n.default = default;
-        } else {
-            try shown.insert(gpa, 0, .{ .id = id, .summary = summary, .body = body, .expires = expires, .default = default });
+        var entry: Notification = .{ .arena = .init(gpa), .id = id, .summary = &.{}, .body = &.{}, .expires = expires, .default = default, .image = .none };
+        errdefer entry.arena.deinit();
+        const alloc = entry.arena.allocator();
+        entry.summary = try alloc.dupe(u8, summary.s);
+        entry.body = try alloc.dupe(u8, body.s);
+        if (hints.get("image-data")) |v| {
+            entry.image = try imageData(alloc, v);
+        } else if (hints.get("image-path")) |v| {
+            if (v == .string) entry.image = .{ .path = try alloc.dupe(u8, v.string.s) };
+        } else if (app_icon.s.len > 0) {
+            entry.image = .{ .path = try alloc.dupe(u8, app_icon.s) };
         }
-        modules.redraw = true;
+
+        if (find(id)) |old| {
+            shown.items[old].arena.deinit();
+            shown.items[old] = entry;
+        } else {
+            try shown.insert(gpa, 0, entry);
+        }
+        modules.redraw_popup = true;
         return id;
     }
 
@@ -122,8 +131,6 @@ pub fn init(ctx: Context) !void {
     io = ctx.io;
     conn = try goose.Connection.initWithBackend(ctx.gpa, .Session, ctx.io, ctx.environ, .poll);
 
-    // goose does not check the reply of RequestName, so it is requested here first.
-    // 4 is DO_NOT_QUEUE, 1 means we are the owner
     const bus = goose.proxy.Proxy.init(&conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
     var result = try bus.call("RequestName", .{ GStr.new(name), @as(u32, 4) });
     defer result.deinit();
@@ -136,7 +143,6 @@ pub fn fd(_: Context) ?std.posix.fd_t {
     return conn.getFd();
 }
 
-/// Closes the expired notifications and returns the time until the next one expires
 pub fn update(ctx: Context) !?i32 {
     while (try conn.dispatch()) {}
 
@@ -160,7 +166,6 @@ pub fn draw(_: Context, _: ?*z2d.Context, _: *wl.Output, _: f64, _: f64) !?f64 {
     return null;
 }
 
-/// The notifications one under the other
 pub fn popup(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
     if (shown.items.len == 0) return null;
     if (ztx) |z| z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
@@ -173,7 +178,6 @@ pub fn popup(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
     return .{ width * ctx.config.font_size, y };
 }
 
-/// Left runs the default action and closes, right closes
 pub fn popupInput(ctx: Context, event: Event, _: f64, y: f64) void {
     var top: f64 = 0;
     const n = for (shown.items) |item| {
@@ -192,15 +196,15 @@ pub fn popupInput(ctx: Context, event: Event, _: f64, y: f64) void {
     }
 }
 
-/// Draws a notification on its background from top and returns its bottom
-/// If NULL returns the bottom
 fn notification(ctx: Context, ztx: ?*z2d.Context, n: Notification, top: f64) !f64 {
     const pad = ctx.config.padding;
     const w = width * ctx.config.font_size;
-    var y = try paragraph(ctx, ztx, n.summary, pad, top + pad, w - 2 * pad);
-    y = try paragraph(ctx, ztx, n.body, pad, y, w - 2 * pad) + pad;
+    const image = try drawImage(ctx, ztx, n.image, pad, top + pad);
+    const x = pad + image + 2 * unit(ctx);
+    var y = try paragraph(ctx, ztx, n.summary, x, top + pad, w - x - pad);
+    y = try paragraph(ctx, ztx, n.body, x, y, w - x - pad);
+    y = @max(y, top + pad + image) + pad;
 
-    // Behind the text already drawn
     if (ztx) |z| {
         z.setOperator(.dst_over);
         z.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
@@ -211,50 +215,133 @@ fn notification(ctx: Context, ztx: ?*z2d.Context, n: Notification, top: f64) !f6
     return y;
 }
 
-/// Draws str wrapped at max_width and returns the y under the last line
-/// If NULL returns the y
+/// Draws the image and returns its width
+/// If NULL returns the width
+fn drawImage(ctx: Context, ztx: ?*z2d.Context, image: Image, x: f64, y: f64) !f64 {
+    return (switch (image) {
+        .pixels => |p| drawPixels(ctx, ztx, p, x, y),
+        .path => |p| drawPath(ctx, ztx, p, x, y),
+        .none => error.NoImage,
+    }) catch icon(ctx, ztx, default_icon, x, y);
+}
+
+fn drawPixels(ctx: Context, ztx: ?*z2d.Context, p: Pixels, x: f64, y: f64) !f64 {
+    const size: usize = @intFromFloat(@round(2 * textHeight(ctx)));
+    const z = ztx orelse return @floatFromInt(size);
+
+    const scaled = try ctx.gpa.alloc(z2d.pixel.ARGB, size * size);
+    defer ctx.gpa.free(scaled);
+    for (0..size) |dy| {
+        const y0 = dy * p.height / size;
+        const y1 = @max(y0 + 1, (dy + 1) * p.height / size);
+        for (0..size) |dx| {
+            const x0 = dx * p.width / size;
+            const x1 = @max(x0 + 1, (dx + 1) * p.width / size);
+            var a: u32 = 0;
+            var r: u32 = 0;
+            var g: u32 = 0;
+            var b: u32 = 0;
+            for (y0..y1) |sy| {
+                for (p.data[sy * p.width + x0 .. sy * p.width + x1]) |px| {
+                    a += px.a;
+                    r += px.r;
+                    g += px.g;
+                    b += px.b;
+                }
+            }
+            const n: u32 = @intCast((x1 - x0) * (y1 - y0));
+            scaled[dy * size + dx] = .{ .a = @intCast(a / n), .r = @intCast(r / n), .g = @intCast(g / n), .b = @intCast(b / n) };
+        }
+    }
+
+    var sfc = z2d.Surface.initBuffer(.image_surface_argb, null, scaled, @intCast(size), @intCast(size));
+    z.surface.composite(&sfc, .src_over, @intFromFloat(x), @intFromFloat(y), .{});
+    return @floatFromInt(size);
+}
+
+/// TODO
+fn drawPath(_: Context, _: ?*z2d.Context, _: []const u8, _: f64, _: f64) !f64 {
+    return error.NotImplemented;
+}
+
+fn imageData(alloc: std.mem.Allocator, v: GVariant) !Image {
+    if (v != .tuple or v.tuple.len != 7) return .none;
+    const f = v.tuple;
+    if (f[0] != .int32 or f[1] != .int32 or f[2] != .int32 or f[3] != .boolean or f[4] != .int32 or f[5] != .int32 or f[6] != .array) return .none;
+
+    const w = std.math.cast(usize, f[0].int32) orelse return .none;
+    const h = std.math.cast(usize, f[1].int32) orelse return .none;
+    const stride = std.math.cast(usize, f[2].int32) orelse return .none;
+    const channels: usize = if (f[3].boolean) 4 else 3;
+    const bytes = f[6].array;
+    if (w == 0 or h == 0 or f[4].int32 != 8 or std.math.cast(usize, f[5].int32) != channels) return .none;
+    if (stride < w * channels or bytes.len < stride * (h - 1) + w * channels or bytes[0] != .byte) return .none;
+
+    const data = try alloc.alloc(z2d.pixel.ARGB, w * h);
+    for (0..h) |y| {
+        for (0..w) |x| {
+            const i = y * stride + x * channels;
+            const px: z2d.pixel.ARGB = .{
+                .r = bytes[i].byte,
+                .g = bytes[i + 1].byte,
+                .b = bytes[i + 2].byte,
+                .a = if (channels == 4) bytes[i + 3].byte else 255,
+            };
+            data[y * w + x] = px.multiply();
+        }
+    }
+    return .{ .pixels = .{ .width = w, .height = h, .data = data } };
+}
+
 fn paragraph(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64, max_width: f64) !f64 {
     const space = try text(ctx, null, " ", 0, 0);
     var row_y = y;
     var lines = std.mem.splitScalar(u8, str, '\n');
     while (lines.next()) |line| {
-        // The row is line[start..end], each word is measured once
-        var start: ?usize = null;
-        var end: usize = 0;
-        var row_width: f64 = 0;
+        var row_x: f64 = 0;
         var words = std.mem.tokenizeScalar(u8, line, ' ');
         while (words.next()) |word| {
-            const word_width = try text(ctx, null, word, 0, 0);
-            if (start != null and row_width + space + word_width > max_width) {
-                if (ztx != null) _ = try text(ctx, ztx, line[start.?..end], x, row_y);
-                row_y += textHeight(ctx);
-                start = null;
+            var rest = word;
+            while (rest.len > 0) {
+                var part = rest;
+                var w = try text(ctx, null, part, 0, 0);
+                while (w > max_width) {
+                    var end = part.len - 1;
+                    while (end > 0 and part[end] & 0xC0 == 0x80) end -= 1;
+                    if (end == 0) break;
+                    part = part[0..end];
+                    w = try text(ctx, null, part, 0, 0);
+                }
+                if (row_x > 0 and row_x + w > max_width) {
+                    row_x = 0;
+                    row_y += textHeight(ctx);
+                }
+                if (ztx != null) _ = try text(ctx, ztx, part, x + row_x, row_y);
+                row_x += w + space;
+                rest = rest[part.len..];
+                if (rest.len > 0) {
+                    row_x = 0;
+                    row_y += textHeight(ctx);
+                }
             }
-            if (start == null) {
-                start = words.index - word.len;
-                row_width = word_width;
-            } else {
-                row_width += space + word_width;
-            }
-            end = words.index;
         }
-        if (start) |s| {
-            if (ztx != null) _ = try text(ctx, ztx, line[s..end], x, row_y);
-            row_y += textHeight(ctx);
-        }
+        if (row_x > 0) row_y += textHeight(ctx);
     }
     return row_y;
 }
 
-/// Removes the notification and tells the apps why
+/// Remove notification
 fn close(id: u32, reason: Reason) !void {
+    const i = find(id) orelse return;
+    var removed = shown.orderedRemove(i);
+    removed.arena.deinit();
+    modules.redraw_popup = true;
+    try closed_signal.trigger(&conn, .{ id, @backingInt(reason) });
+}
+
+fn find(id: u32) ?usize {
     for (shown.items, 0..) |n, i| {
-        if (n.id != id) continue;
-        gpa.free(n.summary);
-        gpa.free(n.body);
-        _ = shown.orderedRemove(i);
-        modules.redraw = true;
-        try closed_signal.trigger(&conn, .{ id, @backingInt(reason) });
-        return;
+        if (n.id == id) return i;
     }
+    return null;
 }

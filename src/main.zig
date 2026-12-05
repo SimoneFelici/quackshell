@@ -44,9 +44,12 @@ pub fn main(init: std.process.Init) !void {
     // Main loop
     while (true) {
         const wait = modules.update(ctx);
-        if (modules.redraw) {
-            modules.redraw = false;
-            for (bars.items) |bar| bar.dirty = true;
+        if (modules.redraw_module) {
+            modules.redraw_module = false;
+            for (bars.items) |bar| bar.layer.dirty = true;
+        }
+        if (modules.redraw_popup) {
+            modules.redraw_popup = false;
             popup.dirty = true;
         }
         for (bars.items) |bar| try bar.update(ctx, shm);
@@ -60,7 +63,7 @@ pub fn main(init: std.process.Init) !void {
             else => return error.FlushFailed,
         }
 
-        const timeout = if (modules.redraw) 0 else wait orelse -1;
+        const timeout = if (modules.redraw_module or modules.redraw_popup) 0 else wait orelse -1;
         const ret = std.posix.system.poll(fds.items.ptr, fds.items.len, timeout);
         if (std.posix.errno(ret) != .SUCCESS) {
             display.cancelRead();
