@@ -30,11 +30,6 @@ battery: Battery = .{},
 audio: Audio = .{},
 notifications: Notifications = .{},
 
-pub const Notifications = struct {
-    timeout: u32 = 5000,
-    lines: u32 = 5,
-};
-
 pub fn validate(config: Config) !void {
     var ok = true;
     if (config.font_size <= 0) {
@@ -173,4 +168,9 @@ pub const Battery = struct {
 pub const Audio = struct {
     output_command: []const u8 = "pavucontrol -t 3",
     input_command: []const u8 = "pavucontrol -t 4",
+};
+
+pub const Notifications = struct {
+    timeout: u32 = 5000,
+    lines: u32 = 5,
 };
