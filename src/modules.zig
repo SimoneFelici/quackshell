@@ -101,10 +101,13 @@ pub fn input(ctx: Context, module: Config.Module, event: Event, output: *wl.Outp
     }
 }
 
-/// True if the module is clickable
-pub fn clickable(module: Config.Module) bool {
+pub fn clickable(ctx: Context, module: Config.Module) bool {
     return switch (module) {
-        inline else => |m| @hasDecl(@field(list, @tagName(m)), "input"),
+        inline else => |m| {
+            const mod = @field(list, @tagName(m));
+            if (comptime @hasDecl(mod, "clickable")) return mod.clickable(ctx);
+            return @hasDecl(mod, "input");
+        },
     };
 }
 

@@ -104,7 +104,7 @@ fn setCursor(state: *State, force: bool) void {
     const shape: wp.CursorShapeDeviceV1.Shape = if (state.on_popup) .pointer else shape: {
         const bar = state.bar orelse return;
         const h = bar.hit(state.x);
-        break :shape if (h != null and modules.clickable(h.?.module.?)) .pointer else .default;
+        break :shape if (h != null and modules.clickable(bar.drawn.?.ctx, h.?.module.?)) .pointer else .default;
     };
     if (!force and shape == state.shape) return;
     cursor.setShape(state.serial, shape);
@@ -123,7 +123,7 @@ fn find(state: *State, surface: ?*wl.Surface) ?*Bar {
 pub fn run(ctx: Context, command: []const u8) void {
     const script = std.fmt.allocPrint(ctx.gpa, "({s}) &", .{command}) catch return;
     defer ctx.gpa.free(script);
-    var child = std.process.spawn(ctx.io, .{ .argv = &.{ "/bin/sh", "-c", script }, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore }) catch |err| {
+    var child = std.process.spawn(ctx.io, .{ .argv = &.{ "/bin/sh", "-c", script }, .stdin = .ignore, .stdout = .ignore }) catch |err| {
         std.log.err("{s}: {t}", .{ command, err });
         return;
     };

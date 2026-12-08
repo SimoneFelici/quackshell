@@ -178,6 +178,11 @@ fn network(ctx: Context, now: i64) !?Net {
     return .{ .rx = (cur.rx - p.rx) * 1000 / ms, .tx = (cur.tx - p.tx) * 1000 / ms };
 }
 
+pub fn clickable(ctx: Context) bool {
+    return ctx.config.system.command != null;
+}
+
 pub fn input(ctx: Context, ev: Event, _: *wl.Output, _: f64) void {
-    if (ev == .left) run(ctx, ctx.config.system.command);
+    const command = ctx.config.system.command orelse return;
+    if (ev == .left) run(ctx, command);
 }

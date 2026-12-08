@@ -17,6 +17,13 @@ pub fn textHeight(ctx: Context) f64 {
     return @abs(fe.ascender) + @abs(fe.descender);
 }
 
+pub fn middle(ctx: Context) f64 {
+    const ascender = @abs(ctx.font.extents(ctx.config.font_size).ascender);
+    var shaped = z2d.text.shape(ctx.gpa, ctx.font, "H", 0, 0, .{ .mode = .extents_only, .size = ctx.config.font_size }) catch return textHeight(ctx) / 2;
+    defer shaped.deinit(ctx.gpa);
+    return ascender + shaped.extents().y_bearing / 2;
+}
+
 pub fn background(ctx: Context, ztx: *z2d.Context, w: f64, h: f64) !void {
     ztx.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
     try rect(ztx, 0, 0, w, h, @floatFromInt(ctx.config.rounding));
@@ -33,7 +40,7 @@ pub const Hit = struct {
 pub fn zones(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, w: f64, h: f64, hit: ?*Hit) void {
     if (ztx) |z| z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
 
-    const y = (h - textHeight(ctx)) / 2;
+    const y = h / 2 - middle(ctx);
     const center = ctx.config.center;
     const right = ctx.config.right;
 
@@ -62,7 +69,6 @@ fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []co
             break :blk null;
         }) orelse continue;
 
-        // The module and half of the space around it
         if (hit) |q| {
             if (q.module == null and q.x >= pos - unit(ctx) and q.x < pos + w + unit(ctx)) {
                 q.module = module;
@@ -92,7 +98,6 @@ fn island(ctx: Context, ztx: ?*z2d.Context, x: f64, w: f64, h: f64) void {
     z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
 }
 
-/// Embedded Nerd Font Symbols
 var icon_font: ?z2d.font.Font = null;
 
 /// Draws text and return the width
@@ -117,8 +122,12 @@ pub fn icon(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64) !
     var icons = ctx;
     icons.font = &icon_font.?;
     const size = ctx.config.font_size;
-    const top = y + @abs(ctx.font.extents(size).ascender) - @abs(icons.font.extents(size).ascender);
-    return text(icons, ztx, str, x, top);
+
+    var shaped = try z2d.text.shape(ctx.gpa, icons.font, str, 0, 0, .{ .mode = .extents_only, .size = size });
+    defer shaped.deinit(ctx.gpa);
+    const e = shaped.extents();
+    const baseline = y + middle(ctx) - e.y_bearing - e.height / 2;
+    return text(icons, ztx, str, x, baseline - @abs(icons.font.extents(size).ascender));
 }
 
 /// Draw rectangle

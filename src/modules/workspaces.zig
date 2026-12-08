@@ -10,7 +10,7 @@ const modules = @import("../modules.zig");
 const Event = @import("../input.zig").Event;
 const rect = @import("../draw.zig").rect;
 const text = @import("../draw.zig").text;
-const textHeight = @import("../draw.zig").textHeight;
+const middle = @import("../draw.zig").middle;
 const unit = @import("../draw.zig").unit;
 
 const State = struct {
@@ -48,7 +48,7 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64
         if (ztx) |z| {
             if (ws.active) {
                 z.setSourceToPixel(.{ .argb = conf.active_background.multiply() });
-                try rect(z, pos, u, w, 2 * y + textHeight(ctx) - 2 * u, @floatFromInt(ctx.config.rounding));
+                try rect(z, pos, u, w, 2 * (y + middle(ctx) - u), @floatFromInt(ctx.config.rounding));
                 z.setSourceToPixel(.{ .argb = conf.active_foreground.multiply() });
             }
             _ = try text(ctx, z, ws.name, pos + 1.5 * u, y);
