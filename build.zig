@@ -55,6 +55,10 @@ pub fn build(b: *std.Build) void {
         scanner.addSystemProtocol("staging/ext-workspace/ext-workspace-v1.xml");
         scanner.generate("ext_workspace_manager_v1", 1);
     }
+    if (enabled(modules, .notifications)) {
+        scanner.addSystemProtocol("staging/xdg-activation/xdg-activation-v1.xml");
+        scanner.generate("xdg_activation_v1", 1);
+    }
 
     const symbols = if (enabled(modules, .system) or enabled(modules, .battery) or enabled(modules, .audio) or enabled(modules, .notifications)) b.lazyDependency("nerd_fonts_symbols", .{}) else null;
 

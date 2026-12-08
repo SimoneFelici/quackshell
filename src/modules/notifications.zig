@@ -6,12 +6,14 @@ const GStr = goose.core.value.GStr;
 const GVariant = goose.core.value.GVariant;
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
+const xdg = wayland.client.xdg;
 const z2d = @import("z2d");
 const zigimg = @import("zigimg");
 
 const Config = @import("../Config.zig");
 const Context = @import("../Context.zig");
-const Event = @import("../input.zig").Event;
+const input = @import("../input.zig");
+const Event = input.Event;
 const modules = @import("../modules.zig");
 const text = @import("../draw.zig").text;
 const icon = @import("../draw.zig").icon;
@@ -49,11 +51,15 @@ var io: std.Io = undefined;
 var config: Config.Notifications = undefined;
 var data_dirs: []const []const u8 = &.{};
 var next_id: u32 = 1;
+var activation: ?*xdg.ActivationV1 = null;
+/// The notification clicked while waiting for its activation token
+var activating: u32 = 0;
 
 var shown: std.ArrayList(Notification) = .empty;
 
 var closed_signal: goose.Signal(struct { u32, u32 }) = .{ .name = "NotificationClosed", .interface = name, .path = path };
 var action_signal: goose.Signal(struct { u32, GStr }) = .{ .name = "ActionInvoked", .interface = name, .path = path };
+var token_signal: goose.Signal(struct { u32, GStr }) = .{ .name = "ActivationToken", .interface = name, .path = path };
 
 const Reason = enum(u32) { expired = 1, dismissed = 2, closed = 3 };
 
@@ -141,6 +147,11 @@ pub fn init(ctx: Context) !void {
     try conn.registerObject(Server, name, path, {});
 }
 
+pub fn bind(_: Context, registry: *wl.Registry, id: u32, interface: [*:0]const u8, version: u32) void {
+    if (std.mem.orderZ(u8, interface, xdg.ActivationV1.interface.name) != .eq) return;
+    activation = registry.bind(id, xdg.ActivationV1, @min(version, 1)) catch return;
+}
+
 pub fn fd(_: Context) ?std.posix.fd_t {
     return conn.getFd();
 }
@@ -190,6 +201,8 @@ pub fn popupInput(ctx: Context, event: Event, _: f64, y: f64) void {
 
     switch (event) {
         .left => {
+            // With a token the app can bring its window to the front, the action is sent when it arrives
+            if (n.default and requestToken(n.id)) return;
             if (n.default) action_signal.trigger(&conn, .{ n.id, GStr.new("default") }) catch {};
             close(n.id, .dismissed) catch {};
         },
@@ -398,6 +411,29 @@ fn paragraph(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64, 
         }
     }
     return y + @as(f64, @floatFromInt(rows)) * textHeight(ctx);
+}
+
+fn requestToken(id: u32) bool {
+    const manager = activation orelse return false;
+    const click = input.last_click orelse return false;
+    const token = manager.getActivationToken() catch return false;
+    token.setSerial(click.serial, click.seat);
+    token.setSurface(click.surface);
+    activating = id;
+    token.setListener(*u32, tokenListener, &activating);
+    token.commit();
+    return true;
+}
+
+fn tokenListener(token: *xdg.ActivationTokenV1, event: xdg.ActivationTokenV1.Event, id: *u32) void {
+    switch (event) {
+        .done => |ev| {
+            token_signal.trigger(&conn, .{ id.*, GStr.new(std.mem.span(ev.token)) }) catch {};
+            action_signal.trigger(&conn, .{ id.*, GStr.new("default") }) catch {};
+            close(id.*, .dismissed) catch {};
+            token.destroy();
+        },
+    }
 }
 
 /// Remove notification
