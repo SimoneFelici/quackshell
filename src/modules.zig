@@ -18,6 +18,7 @@ const list = struct {
     pub const battery = if (build_options.battery) @import("modules/battery.zig") else struct {};
     pub const audio = if (build_options.audio) @import("modules/audio.zig") else struct {};
     pub const notifications = if (build_options.notifications) @import("modules/notifications.zig") else struct {};
+    pub const tray = if (build_options.tray) @import("modules/tray.zig") else struct {};
 };
 
 const all = std.enums.values(Config.Module);

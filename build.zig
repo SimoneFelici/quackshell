@@ -60,7 +60,7 @@ pub fn build(b: *std.Build) void {
         scanner.generate("xdg_activation_v1", 1);
     }
 
-    const symbols = if (enabled(modules, .system) or enabled(modules, .battery) or enabled(modules, .audio) or enabled(modules, .notifications)) b.lazyDependency("nerd_fonts_symbols", .{}) else null;
+    const symbols = if (enabled(modules, .system) or enabled(modules, .battery) or enabled(modules, .audio) or enabled(modules, .notifications) or enabled(modules, .tray)) b.lazyDependency("nerd_fonts_symbols", .{}) else null;
 
     // Dependencies
     const z2d = b.dependency("z2d", .{
@@ -78,7 +78,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }) else null;
 
-    const goose = if (enabled(modules, .battery) or enabled(modules, .notifications)) b.lazyDependency("goose", .{
+    const goose = if (enabled(modules, .battery) or enabled(modules, .notifications) or enabled(modules, .tray)) b.lazyDependency("goose", .{
         .target = target,
         .optimize = optimize,
     }) else null;
@@ -88,7 +88,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }) else null;
 
-    const zigimg = if (enabled(modules, .notifications)) b.lazyDependency("zigimg", .{
+    const zigimg = if (enabled(modules, .notifications) or enabled(modules, .tray)) b.lazyDependency("zigimg", .{
         .target = target,
         .optimize = optimize,
         .default_disable_formats = true,

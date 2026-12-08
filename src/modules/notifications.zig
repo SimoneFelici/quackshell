@@ -1,17 +1,17 @@
 const std = @import("std");
 
 const goose = @import("goose");
-const known_folders = @import("known_folders");
 const GStr = goose.core.value.GStr;
 const GVariant = goose.core.value.GVariant;
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
 const xdg = wayland.client.xdg;
 const z2d = @import("z2d");
-const zigimg = @import("zigimg");
 
 const Config = @import("../Config.zig");
 const Context = @import("../Context.zig");
+const image = @import("../image.zig");
+const Pixels = image.Pixels;
 const input = @import("../input.zig");
 const Event = input.Event;
 const modules = @import("../modules.zig");
@@ -27,7 +27,6 @@ const path = "/org/freedesktop/Notifications";
 const width = 20;
 const default_icon = "\u{f009a}";
 const max_size = 128;
-const sizes = [_]u32{ 128, 96, 64, 256, 48, 512, 32, 24, 22, 16 };
 
 const Notification = struct {
     arena: std.heap.ArenaAllocator,
@@ -39,20 +38,12 @@ const Notification = struct {
     image: ?Pixels,
 };
 
-const Pixels = struct {
-    width: usize,
-    height: usize,
-    data: []z2d.pixel.ARGB,
-};
-
 var conn: goose.Connection = undefined;
 var gpa: std.mem.Allocator = undefined;
 var io: std.Io = undefined;
 var config: Config.Notifications = undefined;
-var data_dirs: []const []const u8 = &.{};
 var next_id: u32 = 1;
 var activation: ?*xdg.ActivationV1 = null;
-/// The notification clicked while waiting for its activation token
 var activating: u32 = 0;
 
 var shown: std.ArrayList(Notification) = .empty;
@@ -132,11 +123,7 @@ pub fn init(ctx: Context) !void {
     io = ctx.io;
     config = ctx.config.notifications;
 
-    var dirs: std.ArrayList([]const u8) = .empty;
-    if (try known_folders.getPath(ctx.io, ctx.arena, ctx.environ, .data)) |dir| try dirs.append(ctx.arena, dir);
-    var system = std.mem.tokenizeScalar(u8, ctx.environ.get("XDG_DATA_DIRS") orelse "/usr/local/share:/usr/share", ':');
-    while (system.next()) |dir| try dirs.append(ctx.arena, dir);
-    data_dirs = dirs.items;
+    try image.init(ctx);
     conn = try goose.Connection.initWithBackend(ctx.gpa, .Session, ctx.io, ctx.environ, .poll);
 
     const bus = goose.proxy.Proxy.init(&conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
@@ -201,7 +188,6 @@ pub fn popupInput(ctx: Context, event: Event, _: f64, y: f64) void {
 
     switch (event) {
         .left => {
-            // With a token the app can bring its window to the front, the action is sent when it arrives
             if (n.default and requestToken(n.id)) return;
             if (n.default) action_signal.trigger(&conn, .{ n.id, GStr.new("default") }) catch {};
             close(n.id, .dismissed) catch {};
@@ -214,11 +200,11 @@ pub fn popupInput(ctx: Context, event: Event, _: f64, y: f64) void {
 fn notification(ctx: Context, ztx: ?*z2d.Context, n: Notification, top: f64) !f64 {
     const pad = ctx.config.padding;
     const w = width * ctx.config.font_size;
-    const image = try drawImage(ctx, ztx, n.image, pad, top + pad);
-    const x = pad + image + 2 * unit(ctx);
+    const size = try drawImage(ctx, ztx, n.image, pad, top + pad);
+    const x = pad + size + 2 * unit(ctx);
     var y = try paragraph(ctx, ztx, n.summary, x, top + pad, w - x - pad, 0);
     y = try paragraph(ctx, ztx, n.body, x, y, w - x - pad, ctx.config.notifications.lines);
-    y = @max(y, top + pad + image) + pad;
+    y = @max(y, top + pad + size) + pad;
 
     if (ztx) |z| {
         z.setOperator(.dst_over);
@@ -235,31 +221,20 @@ fn notification(ctx: Context, ztx: ?*z2d.Context, n: Notification, top: f64) !f6
 fn drawImage(ctx: Context, ztx: ?*z2d.Context, pixels: ?Pixels, x: f64, y: f64) !f64 {
     const p = pixels orelse return icon(ctx, ztx, default_icon, x, y);
     const size: usize = @intFromFloat(@round(2 * textHeight(ctx)));
-    const z = ztx orelse return @floatFromInt(size);
-
-    const w, const h = fitSize(p, size);
-    var sfc = try z2d.Surface.init(.image_surface_argb, ctx.gpa, @intCast(w), @intCast(h));
-    defer sfc.deinit(ctx.gpa);
-    scale(p, std.mem.bytesAsSlice(z2d.pixel.ARGB, sfc.image_surface_argb.buf), w, h);
-    const left = x + @as(f64, @floatFromInt(size - w)) / 2;
-    const top = y + @as(f64, @floatFromInt(size - h)) / 2;
-    z.surface.composite(&sfc, .src_over, @intFromFloat(left), @intFromFloat(top), .{});
+    if (ztx) |z| try image.draw(z, p, x, y, size);
     return @floatFromInt(size);
 }
 
 fn loadImage(alloc: std.mem.Allocator, hints: std.StringHashMap(GVariant), candidates: []const []const u8) !?Pixels {
     const original = (if (hints.get("image-data")) |v| try imageData(v) else null) orelse for (candidates) |c| {
         if (c.len == 0) continue;
-        if (load(c) catch |err| blk: {
+        if (image.load(c, "") catch |err| blk: {
             std.log.warn("notifications: {s}: {t}", .{ c, err });
             break :blk null;
         }) |p| break p;
     } else return null;
     defer gpa.free(original.data);
-    const w, const h = fitSize(original, @min(max_size, @max(original.width, original.height)));
-    const data = try alloc.alloc(z2d.pixel.ARGB, w * h);
-    scale(original, data, w, h);
-    return .{ .width = w, .height = h, .data = data };
+    return try image.shrink(alloc, original, max_size);
 }
 
 fn hint(hints: std.StringHashMap(GVariant), key: []const u8) []const u8 {
@@ -294,80 +269,6 @@ fn imageData(v: GVariant) !?Pixels {
         }
     }
     return .{ .width = w, .height = h, .data = data };
-}
-
-fn load(str: []const u8) !?Pixels {
-    const file = if (std.mem.startsWith(u8, str, "file://")) str["file://".len..] else str;
-    if (std.mem.startsWith(u8, file, "/")) return try loadFile(file);
-    return loadName(file);
-}
-
-fn loadName(icon_name: []const u8) ?Pixels {
-    var buffer: [4096]u8 = undefined;
-    for (data_dirs) |dir| {
-        for (sizes) |size| {
-            const file = std.fmt.bufPrint(&buffer, "{s}/icons/hicolor/{d}x{d}/apps/{s}.png", .{ dir, size, size, icon_name }) catch continue;
-            if (loadFile(file) catch null) |p| return p;
-        }
-        const svg = std.fmt.bufPrint(&buffer, "{s}/icons/hicolor/scalable/apps/{s}.svg", .{ dir, icon_name }) catch continue;
-        if (loadFile(svg) catch null) |p| return p;
-    }
-    const file = std.fmt.bufPrint(&buffer, "/usr/share/pixmaps/{s}.png", .{icon_name}) catch return null;
-    return loadFile(file) catch null;
-}
-
-/// PNG or JPEG
-fn loadFile(file: []const u8) !Pixels {
-    if (std.mem.endsWith(u8, file, ".svg")) return loadSvg(file);
-
-    var buffer: [4096]u8 = undefined;
-    var img = try zigimg.Image.fromFilePath(gpa, io, file, &buffer);
-    defer img.deinit(gpa);
-    try img.convert(gpa, .rgba32);
-
-    const data = try gpa.alloc(z2d.pixel.ARGB, img.width * img.height);
-    for (img.pixels.rgba32, data) |px, *d| {
-        const argb: z2d.pixel.ARGB = .{ .r = px.r, .g = px.g, .b = px.b, .a = px.a };
-        d.* = argb.multiply();
-    }
-    return .{ .width = img.width, .height = img.height, .data = data };
-}
-
-/// TODO: z2d plans a SVG renderer (https://github.com/vancluever/z2d)
-fn loadSvg(_: []const u8) !Pixels {
-    return error.SvgNotSupported;
-}
-
-fn fitSize(p: Pixels, size: usize) [2]usize {
-    return .{
-        @max(1, if (p.width >= p.height) size else size * p.width / p.height),
-        @max(1, if (p.height >= p.width) size else size * p.height / p.width),
-    };
-}
-
-fn scale(p: Pixels, out: []z2d.pixel.ARGB, w: usize, h: usize) void {
-    for (0..h) |dy| {
-        const y0 = dy * p.height / h;
-        const y1 = @max(y0 + 1, (dy + 1) * p.height / h);
-        for (0..w) |dx| {
-            const x0 = dx * p.width / w;
-            const x1 = @max(x0 + 1, (dx + 1) * p.width / w);
-            var a: u32 = 0;
-            var r: u32 = 0;
-            var g: u32 = 0;
-            var b: u32 = 0;
-            for (y0..y1) |sy| {
-                for (p.data[sy * p.width + x0 .. sy * p.width + x1]) |px| {
-                    a += px.a;
-                    r += px.r;
-                    g += px.g;
-                    b += px.b;
-                }
-            }
-            const n: u32 = @intCast((x1 - x0) * (y1 - y0));
-            out[dy * w + dx] = .{ .a = @intCast(a / n), .r = @intCast(r / n), .g = @intCast(g / n), .b = @intCast(b / n) };
-        }
-    }
 }
 
 /// Draws str wrapped at max_width
