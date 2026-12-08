@@ -1,6 +1,7 @@
 const std = @import("std");
 
 const goose = @import("goose");
+const known_folders = @import("known_folders");
 const GStr = goose.core.value.GStr;
 const GVariant = goose.core.value.GVariant;
 const wayland = @import("wayland");
@@ -24,6 +25,7 @@ const path = "/org/freedesktop/Notifications";
 const width = 20;
 const default_icon = "\u{f009a}";
 const max_size = 128;
+const sizes = [_]u32{ 128, 96, 64, 256, 48, 512, 32, 24, 22, 16 };
 
 const Notification = struct {
     arena: std.heap.ArenaAllocator,
@@ -45,6 +47,7 @@ var conn: goose.Connection = undefined;
 var gpa: std.mem.Allocator = undefined;
 var io: std.Io = undefined;
 var config: Config.Notifications = undefined;
+var data_dirs: []const []const u8 = &.{};
 var next_id: u32 = 1;
 
 var shown: std.ArrayList(Notification) = .empty;
@@ -122,6 +125,12 @@ pub fn init(ctx: Context) !void {
     gpa = ctx.gpa;
     io = ctx.io;
     config = ctx.config.notifications;
+
+    var dirs: std.ArrayList([]const u8) = .empty;
+    if (try known_folders.getPath(ctx.io, ctx.arena, ctx.environ, .data)) |dir| try dirs.append(ctx.arena, dir);
+    var system = std.mem.tokenizeScalar(u8, ctx.environ.get("XDG_DATA_DIRS") orelse "/usr/local/share:/usr/share", ':');
+    while (system.next()) |dir| try dirs.append(ctx.arena, dir);
+    data_dirs = dirs.items;
     conn = try goose.Connection.initWithBackend(ctx.gpa, .Session, ctx.io, ctx.environ, .poll);
 
     const bus = goose.proxy.Proxy.init(&conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
@@ -276,8 +285,27 @@ fn imageData(v: GVariant) !?Pixels {
 
 fn load(str: []const u8) !?Pixels {
     const file = if (std.mem.startsWith(u8, str, "file://")) str["file://".len..] else str;
-    // TODO: a name in the icon theme
-    if (!std.mem.startsWith(u8, file, "/")) return null;
+    if (std.mem.startsWith(u8, file, "/")) return try loadFile(file);
+    return loadName(file);
+}
+
+fn loadName(icon_name: []const u8) ?Pixels {
+    var buffer: [4096]u8 = undefined;
+    for (data_dirs) |dir| {
+        for (sizes) |size| {
+            const file = std.fmt.bufPrint(&buffer, "{s}/icons/hicolor/{d}x{d}/apps/{s}.png", .{ dir, size, size, icon_name }) catch continue;
+            if (loadFile(file) catch null) |p| return p;
+        }
+        const svg = std.fmt.bufPrint(&buffer, "{s}/icons/hicolor/scalable/apps/{s}.svg", .{ dir, icon_name }) catch continue;
+        if (loadFile(svg) catch null) |p| return p;
+    }
+    const file = std.fmt.bufPrint(&buffer, "/usr/share/pixmaps/{s}.png", .{icon_name}) catch return null;
+    return loadFile(file) catch null;
+}
+
+/// PNG or JPEG
+fn loadFile(file: []const u8) !Pixels {
+    if (std.mem.endsWith(u8, file, ".svg")) return loadSvg(file);
 
     var buffer: [4096]u8 = undefined;
     var img = try zigimg.Image.fromFilePath(gpa, io, file, &buffer);
@@ -290,6 +318,11 @@ fn load(str: []const u8) !?Pixels {
         d.* = argb.multiply();
     }
     return .{ .width = img.width, .height = img.height, .data = data };
+}
+
+/// TODO: z2d plans a SVG renderer (https://github.com/vancluever/z2d)
+fn loadSvg(_: []const u8) !Pixels {
+    return error.SvgNotSupported;
 }
 
 fn fitSize(p: Pixels, size: usize) [2]usize {
