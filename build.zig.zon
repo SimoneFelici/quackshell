@@ -21,8 +21,8 @@
             .hash = "z2d-0.14.0-j5P_HgrRFADXcNCYU6hDjywxSMhY-xrxDx-CHpQLtrhi",
         },
         .goose = .{
-            .url = "git+https://github.com/luxluth/goose.git?ref=master#d97a2cd849f8bfd9f07ad00fca896b677cc6ec50",
-            .hash = "goose-4.0.2-e9MzML9aBAAoACxMDD71qNLxfKFSWSNWg6wON_ODDnyR",
+            .url = "git+https://github.com/luxluth/goose?ref=v4.1.0#17209bac7a0345f37ba777edd045e41a4fd4b83c",
+            .hash = "goose-4.1.0-e9MzMC5lBACgO9WaRlUtTf-K0azufjvFaswWbDgJvBMl",
             .lazy = true,
         },
         .zeit = .{

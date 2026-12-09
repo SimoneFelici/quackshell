@@ -84,12 +84,12 @@ pub fn init(ctx: Context) !void {
     try image.init(ctx);
     conn = try goose.Connection.initWithBackend(ctx.gpa, .Session, ctx.io, ctx.environ, .poll);
 
-    const dbus = goose.proxy.Proxy.init(&conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
-    var reply = try dbus.call("RequestName", .{ GStr.new(watcher_name), @as(u32, 4) });
-    watching = try reply.expect(u32) == 1;
-    reply.deinit();
+    watching = true;
+    conn.registerObject(Watcher, watcher_name, watcher_path, {}) catch |err| switch (err) {
+        error.NameAlreadyExists => watching = false,
+        else => return err,
+    };
     if (watching) {
-        try conn.registerObject(Watcher, watcher_name, watcher_path, {});
         try conn.addMatch("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'");
     } else {
         const host = try std.fmt.allocPrintSentinel(ctx.arena, "org.kde.StatusNotifierHost-{d}", .{std.os.linux.getpid()}, 0);
@@ -215,9 +215,15 @@ fn readItem(alloc: std.mem.Allocator, service: []const u8) !?Item {
 
     if (std.mem.eql(u8, string(props, "Status"), "Passive")) return null;
 
-    const original = (image.load(string(props, "IconName"), string(props, "IconThemePath")) catch null) orelse
-        if (props.get("IconPixmap")) |v| try pixmap(v) else null;
-    const p = original orelse return .{ .image = null };
+    const icon_name = string(props, "IconName");
+    const original = (image.load(icon_name, string(props, "IconThemePath")) catch |err| blk: {
+        std.log.warn("tray: {s}: {t}", .{ icon_name, err });
+        break :blk null;
+    }) orelse if (props.get("IconPixmap")) |v| try pixmap(v) else null;
+    const p = original orelse {
+        std.log.warn("tray: {s}: no icon, defaulting to duck", .{service});
+        return .{ .image = null };
+    };
     defer gpa.free(p.data);
     return .{ .image = try image.shrink(alloc, p, max_size) };
 }

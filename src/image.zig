@@ -19,7 +19,6 @@ var gpa: std.mem.Allocator = undefined;
 var io: std.Io = undefined;
 var data_dirs: []const []const u8 = &.{};
 
-/// Called by every module that uses images, only the first does something
 pub fn init(ctx: Context) !void {
     if (data_dirs.len > 0) return;
     gpa = ctx.gpa;
@@ -32,7 +31,7 @@ pub fn init(ctx: Context) !void {
     data_dirs = dirs.items;
 }
 
-/// A path, a file:// URI or an icon name, theme_path is a folder of icons given by the app
+/// path, file://, URI or icon name
 pub fn load(str: []const u8, theme_path: []const u8) !?Pixels {
     const file = if (std.mem.startsWith(u8, str, "file://")) str["file://".len..] else str;
     if (std.mem.startsWith(u8, file, "/")) return try loadFile(file);
@@ -55,7 +54,6 @@ fn loadName(icon_name: []const u8, theme_path: []const u8) ?Pixels {
     return loadFile(file) catch null;
 }
 
-/// A copy of p, scaled down if larger than max
 pub fn shrink(alloc: std.mem.Allocator, p: Pixels, max: usize) !Pixels {
     const w, const h = fitSize(p, @min(max, @max(p.width, p.height)));
     const data = try alloc.alloc(z2d.pixel.ARGB, w * h);
@@ -63,7 +61,6 @@ pub fn shrink(alloc: std.mem.Allocator, p: Pixels, max: usize) !Pixels {
     return .{ .width = w, .height = h, .data = data };
 }
 
-/// Draws p centered in a square of size
 pub fn draw(ztx: *z2d.Context, p: Pixels, x: f64, y: f64, size: usize) !void {
     const w, const h = fitSize(p, size);
     var sfc = try z2d.Surface.init(.image_surface_argb, gpa, @intCast(w), @intCast(h));
@@ -71,10 +68,9 @@ pub fn draw(ztx: *z2d.Context, p: Pixels, x: f64, y: f64, size: usize) !void {
     scale(p, std.mem.bytesAsSlice(z2d.pixel.ARGB, sfc.image_surface_argb.buf), w, h);
     const left = x + @as(f64, @floatFromInt(size - w)) / 2;
     const top = y + @as(f64, @floatFromInt(size - h)) / 2;
-    ztx.surface.composite(&sfc, .src_over, @intFromFloat(left), @intFromFloat(top), .{});
+    ztx.surface.composite(&sfc, .src_over, @intFromFloat(@round(left)), @intFromFloat(@round(top)), .{});
 }
 
-/// The hicolor theme of a folder of icons
 fn hicolor(dir: []const u8, icon_name: []const u8) ?Pixels {
     var buffer: [4096]u8 = undefined;
     for (categories) |category| {
@@ -105,7 +101,7 @@ fn loadFile(file: []const u8) !Pixels {
     return .{ .width = img.width, .height = img.height, .data = data };
 }
 
-/// TODO: z2d plans a SVG renderer (https://github.com/vancluever/z2d)
+/// TODO: wait for z2d SVG renderer
 fn loadSvg(_: []const u8) !Pixels {
     return error.SvgNotSupported;
 }

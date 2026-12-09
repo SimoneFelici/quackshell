@@ -126,11 +126,6 @@ pub fn init(ctx: Context) !void {
     try image.init(ctx);
     conn = try goose.Connection.initWithBackend(ctx.gpa, .Session, ctx.io, ctx.environ, .poll);
 
-    const bus = goose.proxy.Proxy.init(&conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
-    var result = try bus.call("RequestName", .{ GStr.new(name), @as(u32, 4) });
-    defer result.deinit();
-    if (try result.expect(u32) != 1) return error.NotificationDaemonRunning;
-
     try conn.registerObject(Server, name, path, {});
 }
 
