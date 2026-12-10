@@ -24,6 +24,8 @@ const rect = @import("../draw.zig").rect;
 const name = "org.freedesktop.Notifications";
 const path = "/org/freedesktop/Notifications";
 
+const capabilities = [_]GStr{ GStr.new("body"), GStr.new("actions") };
+
 const width = 20;
 const default_icon = "\u{f009a}";
 const max_size = 128;
@@ -110,7 +112,7 @@ const Server = struct {
     }
 
     pub fn GetCapabilities(_: *Server) []const GStr {
-        return &[_]GStr{ GStr.new("body"), GStr.new("actions") };
+        return &capabilities;
     }
 
     pub fn GetServerInformation(_: *Server) struct { GStr, GStr, GStr, GStr } {
