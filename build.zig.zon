@@ -1,6 +1,6 @@
 .{
     .name = .quackshell,
-    .version = "0.1.0",
+    .version = "0.1.1",
     .fingerprint = 0x7a94c6eb2796a2d,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
@@ -9,8 +9,8 @@
             .hash = "wayland-0.8.0-dev-lQa1kuf8AQCeoam8G-XPyaIYvIOk3_wgsspwi4nT_L5q",
         },
         .wayland_protocols = .{
-            .url = "git+https://gitlab.freedesktop.org/wayland/wayland-protocols#309f384d8811c424cee01fd91612c0c1b176ae36",
-            .hash = "N-V-__8AACE-EQDaBWoHd3RRq8r0ZEH23GCjOim3nDsmV7t2",
+            .url = "git+https://gitlab.freedesktop.org/wayland/wayland-protocols#18c75ca1ac8eb1aaa5f9ef0bb0ceaf01bf4fec95",
+            .hash = "N-V-__8AAGg_EQCKRuHdmILNIR0oLpBOIc7ZhNJYz7imWxWs",
         },
         .wlr_protocols = .{
             .url = "git+https://gitlab.freedesktop.org/wlroots/wlr-protocols#1106a4a1c57562ddd438c547da4c0d6dc150d624",
@@ -35,8 +35,8 @@
             .hash = "known_folders-0.0.0-Fy-PJiLLAABzqCdF6GWFmE36oCwioOh6Uxj4FF1Neanr",
         },
         .translate_c = .{
-            .url = "git+https://codeberg.org/ziglang/translate-c?ref=2.0.2#c11030012dc325d446474d17b78c242fd1d622ec",
-            .hash = "translate_c-2.0.2-Q_BUWvBNBwBgPKQJPblip6M7AHNK_IPNPmyv4rSIQMQc",
+            .url = "git+https://codeberg.org/ziglang/translate-c?ref=zig-0.17.x#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
+            .hash = "translate_c-2.0.2-Q_BUWvBNBwDnyehSiuAJmdFcMYHYGA-Jc3KiYdrV2Dqx",
         },
         .nerd_fonts_symbols = .{
             .url = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.tar.xz",
@@ -49,8 +49,8 @@
             .lazy = true,
         },
         .zigimg = .{
-            .url = "git+https://github.com/zigimg/zigimg.git#8e1a3e7d5ca9aa7adf6d140cfab77b3116d78996",
-            .hash = "zigimg-0.1.0-8_eo2sGiGABl9TusuDzZXRfqMULBfbbpfqcR8gWw8sxx",
+            .url = "git+https://github.com/zigimg/zigimg#7bc6e14b9af263ba28b6ff9cc02c1bc456363bd3",
+            .hash = "zigimg-0.1.0-8_eo2k2sGAA2W-wzlu9NVeIXOhzDrOde9ZiRoHsv15FN",
             .lazy = true,
         },
     },
