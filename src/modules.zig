@@ -25,6 +25,7 @@ const all = std.enums.values(Config.Module);
 
 pub var redraw_module = false;
 pub var redraw_popup = false;
+pub var redraw_menu = false;
 
 var used: std.EnumSet(Config.Module) = .empty;
 
@@ -94,12 +95,7 @@ pub fn fds(ctx: Context, out: *std.ArrayList(std.posix.pollfd)) !void {
 }
 
 pub fn input(ctx: Context, module: Config.Module, event: Event, output: *wl.Output, x: f64) void {
-    switch (module) {
-        inline else => |m| {
-            const mod = @field(list, @tagName(m));
-            if (comptime @hasDecl(mod, "input")) mod.input(ctx, event, output, x);
-        },
-    }
+    call(module, "input", .{ ctx, event, output, x }, {});
 }
 
 pub fn clickable(ctx: Context, module: Config.Module) bool {
@@ -112,23 +108,57 @@ pub fn clickable(ctx: Context, module: Config.Module) bool {
     };
 }
 
-/// Draws the popup of the first module, returns module and size
+pub fn hover(ctx: Context, module: Config.Module, output: *wl.Output, x: ?f64) void {
+    call(module, "hover", .{ ctx, output, x }, {});
+}
+
+/// Draws the popup of and returns module and size
 /// If NULL returns the module and the size
-pub fn popup(ctx: Context, ztx: ?*z2d.Context) !?struct { Config.Module, [2]f64 } {
+pub fn popup(ctx: Context, ztx: ?*z2d.Context) !?Shown {
+    return first("popup", ctx, ztx);
+}
+
+pub fn popupInput(ctx: Context, module: Config.Module, event: Event, x: f64, y: f64) void {
+    call(module, "popupInput", .{ ctx, event, x, y }, {});
+}
+
+/// Draws the menu and returns module and size
+/// If NULL returns the module and the size
+pub fn menu(ctx: Context, ztx: ?*z2d.Context) !?Shown {
+    return first("menu", ctx, ztx);
+}
+
+pub fn menuInput(ctx: Context, module: Config.Module, event: Event, x: f64, y: f64) void {
+    call(module, "menuInput", .{ ctx, event, x, y }, {});
+}
+
+pub fn menuHover(ctx: Context, module: Config.Module, y: ?f64) bool {
+    return call(module, "menuHover", .{ ctx, y }, false);
+}
+
+pub fn menuClose(module: Config.Module) void {
+    call(module, "menuClose", .{}, {});
+}
+
+const Shown = struct { Config.Module, [2]f64 };
+
+fn call(module: Config.Module, comptime name: []const u8, args: anytype, default: anytype) @TypeOf(default) {
+    return switch (module) {
+        inline else => |m| {
+            const mod = @field(list, @tagName(m));
+            if (comptime !@hasDecl(mod, name)) return default;
+            return @call(.auto, @field(mod, name), args);
+        },
+    };
+}
+
+fn first(comptime name: []const u8, ctx: Context, ztx: ?*z2d.Context) !?Shown {
     inline for (all) |m| {
         const module = @field(list, @tagName(m));
-        if (comptime !@hasDecl(module, "popup")) continue;
+        if (comptime !@hasDecl(module, name)) continue;
         if (used.contains(m)) {
-            if (try module.popup(ctx, ztx)) |size| return .{ m, size };
+            if (try @field(module, name)(ctx, ztx)) |size| return .{ m, size };
         }
     }
     return null;
-}
-
-pub fn popupInput(ctx: Context, event: Event, x: f64, y: f64) void {
-    inline for (all) |m| {
-        const module = @field(list, @tagName(m));
-        if (comptime !@hasDecl(module, "popupInput")) continue;
-        if (used.contains(m)) return module.popupInput(ctx, event, x, y);
-    }
 }

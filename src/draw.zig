@@ -29,29 +29,23 @@ pub fn background(ctx: Context, ztx: *z2d.Context, w: f64, h: f64) !void {
     try rect(ztx, 0, 0, w, h, @floatFromInt(ctx.config.rounding));
 }
 
-/// Module at a position, with the position relative to the module
-pub const Hit = struct {
-    x: f64,
-    module: ?Config.Module = null,
-    offset: f64 = 0,
-};
+pub const Spans = std.EnumArray(Config.Module, ?[2]f64);
 
-/// Draws the zones, or with ztx null only finds the module under hit
-pub fn zones(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, w: f64, h: f64, hit: ?*Hit) void {
-    if (ztx) |z| z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
+pub fn zones(ctx: Context, ztx: *z2d.Context, output: *wl.Output, w: f64, h: f64, spans: *Spans) void {
+    ztx.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
 
     const y = h / 2 - middle(ctx);
     const center = ctx.config.center;
     const right = ctx.config.right;
 
-    _ = zone(ctx, ztx, output, ctx.config.left, 0, y, h, hit);
-    _ = zone(ctx, ztx, output, center, (w - zone(ctx, null, output, center, 0, y, h, null)) / 2, y, h, hit);
-    _ = zone(ctx, ztx, output, right, w - zone(ctx, null, output, right, 0, y, h, null), y, h, hit);
+    _ = zone(ctx, ztx, output, ctx.config.left, 0, y, h, spans);
+    _ = zone(ctx, ztx, output, center, (w - zone(ctx, null, output, center, 0, y, h, null)) / 2, y, h, spans);
+    _ = zone(ctx, ztx, output, right, w - zone(ctx, null, output, right, 0, y, h, null), y, h, spans);
 }
 
 /// Draw the modules of a zone and return the width
 /// If NULL returns the width
-fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []const Config.Module, start: f64, y: f64, h: f64, hit: ?*Hit) f64 {
+fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []const Config.Module, start: f64, y: f64, h: f64, spans: ?*Spans) f64 {
     const pad = ctx.config.padding;
     const gap: f64 = if (ctx.config.style == .islands) @floatFromInt(ctx.config.gaps.left) else 0;
     var island_start: ?f64 = null;
@@ -69,12 +63,7 @@ fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []co
             break :blk null;
         }) orelse continue;
 
-        if (hit) |q| {
-            if (q.module == null and q.x >= pos - unit(ctx) and q.x < pos + w + unit(ctx)) {
-                q.module = module;
-                q.offset = q.x - pos;
-            }
-        }
+        if (spans) |s| s.set(module, .{ pos, pos + w });
 
         if (!same) {
             if (island_start) |s| island(ctx, ztx, s, end + pad - s, h);

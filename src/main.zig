@@ -5,6 +5,7 @@ const wl = wayland.client.wl;
 
 const Bar = @import("Bar.zig");
 const Context = @import("Context.zig");
+const Menu = @import("Menu.zig");
 const Popup = @import("Popup.zig");
 const input = @import("input.zig");
 const listeners = @import("listeners.zig");
@@ -21,7 +22,8 @@ pub fn main(init: std.process.Init) !void {
 
     var bars: std.ArrayList(*Bar) = .empty;
     var popup: Popup = .{};
-    var input_state: input.State = .{ .bars = &bars, .popup = &popup };
+    var menu: Menu = .{};
+    var input_state: input.State = .{ .bars = &bars, .popup = &popup, .menu = &menu };
 
     const registry = try display.getRegistry();
     var globals: listeners.Globals = .{ .ctx = ctx, .input = &input_state };
@@ -52,8 +54,13 @@ pub fn main(init: std.process.Init) !void {
             modules.redraw_popup = false;
             popup.dirty = true;
         }
+        if (modules.redraw_menu) {
+            modules.redraw_menu = false;
+            menu.dirty = true;
+        }
         for (bars.items) |bar| try bar.update(ctx, shm);
         popup.update(ctx, &globals) catch |err| std.log.err("popup: {t}", .{err});
+        menu.update(ctx, &globals, bars.items) catch |err| std.log.err("menu: {t}", .{err});
 
         while (!display.prepareRead()) {
             if (display.dispatchPending() != .SUCCESS) return error.DispatchFailed;
@@ -63,7 +70,7 @@ pub fn main(init: std.process.Init) !void {
             else => return error.FlushFailed,
         }
 
-        const timeout = if (modules.redraw_module or modules.redraw_popup) 0 else wait orelse -1;
+        const timeout = if (modules.redraw_module or modules.redraw_popup or modules.redraw_menu) 0 else wait orelse -1;
         const ret = std.posix.system.poll(fds.items.ptr, fds.items.len, timeout);
         if (std.posix.errno(ret) != .SUCCESS) {
             display.cancelRead();

@@ -10,105 +10,55 @@ const z2d = @import("z2d");
 const Context = @import("../Context.zig");
 const image = @import("../image.zig");
 const Pixels = image.Pixels;
+const Event = @import("../input.zig").Event;
 const modules = @import("../modules.zig");
 const icon = @import("../draw.zig").icon;
 const middle = @import("../draw.zig").middle;
+const rect = @import("../draw.zig").rect;
 const unit = @import("../draw.zig").unit;
+const dbusmenu = @import("tray/dbusmenu.zig");
+const watcher = @import("tray/watcher.zig");
 
-const watcher_name = "org.kde.StatusNotifierWatcher";
-const watcher_path = "/StatusNotifierWatcher";
 const item_interface = "org.kde.StatusNotifierItem";
 
 const default_icon = "\u{f01e5}";
 const max_size = 64;
 
 const Item = struct {
+    arena: std.heap.ArenaAllocator,
+    name: [:0]const u8,
+    path: [:0]const u8,
+    owner: []const u8,
+    menu: [:0]const u8,
+    item_is_menu: bool,
     image: ?Pixels,
+    stale: bool = false,
 };
 
-var conn: goose.Connection = undefined;
-var gpa: std.mem.Allocator = undefined;
-var changed = true;
+pub var conn: goose.Connection = undefined;
+pub var gpa: std.mem.Allocator = undefined;
+pub var changed = true;
+var stale = false;
 
 var items: std.ArrayList(Item) = .empty;
-var items_arena: std.heap.ArenaAllocator = undefined;
+var hovered: ?struct { output: *wl.Output, index: usize } = null;
 
-var watching = false;
-var registered: std.ArrayList(GStr) = .empty;
-var watcher: ?*Watcher = null;
-
-var registered_signal: goose.Signal(GStr) = .{ .name = "StatusNotifierItemRegistered", .interface = watcher_name, .path = watcher_path };
-var unregistered_signal: goose.Signal(GStr) = .{ .name = "StatusNotifierItemUnregistered", .interface = watcher_name, .path = watcher_path };
-
-const Watcher = struct {
-    pub const INTERFACE_NAME = watcher_name;
-
-    RegisteredStatusNotifierItems: goose.Property([]const GStr, .Read) = .{ .value = &.{} },
-    IsStatusNotifierHostRegistered: goose.Property(bool, .Read) = .{ .value = true },
-    ProtocolVersion: goose.Property(i32, .Read) = .{ .value = 0 },
-
-    pub fn init(_: *goose.Connection, _: void) Watcher {
-        return .{};
-    }
-
-    pub fn RegisterStatusNotifierItem(self: *Watcher, msg: goose.core.Message, service: GStr) !void {
-        const sender = msg.header.getSender() orelse return error.NoSender;
-        if (service.s.len == 0) return error.InvalidService;
-
-        const item = if (service.s[0] == '/')
-            try std.fmt.allocPrintSentinel(gpa, "{s}{s}", .{ sender, service.s }, 0)
-        else if (std.mem.indexOfScalar(u8, service.s, '/') != null)
-            try gpa.dupeSentinel(u8, service.s, 0)
-        else
-            try std.fmt.allocPrintSentinel(gpa, "{s}/StatusNotifierItem", .{service.s}, 0);
-
-        for (registered.items) |r| {
-            if (std.mem.eql(u8, r.s, item)) {
-                gpa.free(item);
-                return;
-            }
-        }
-        try registered.append(gpa, GStr.new(item));
-        self.RegisteredStatusNotifierItems.value = registered.items;
-        watcher = self;
-        try registered_signal.trigger(&conn, GStr.new(item));
-        changed = true;
-    }
-
-    pub fn RegisterStatusNotifierHost(_: *Watcher, _: GStr) void {}
-};
+pub const menu = dbusmenu.draw;
+pub const menuInput = dbusmenu.input;
+pub const menuHover = dbusmenu.hover;
+pub const menuClose = dbusmenu.close;
 
 pub fn init(ctx: Context) !void {
     gpa = ctx.gpa;
-    items_arena = .init(gpa);
     try image.init(ctx);
     conn = try goose.Connection.initWithBackend(ctx.gpa, .Session, ctx.io, ctx.environ, .poll);
-
-    watching = true;
-    conn.registerObject(Watcher, watcher_name, watcher_path, {}) catch |err| switch (err) {
-        error.NameAlreadyExists => watching = false,
-        else => return err,
-    };
-    if (watching) {
-        try conn.addMatch("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'");
-    } else {
-        const host = try std.fmt.allocPrintSentinel(ctx.arena, "org.kde.StatusNotifierHost-{d}", .{std.os.linux.getpid()}, 0);
-        try conn.requestName(host);
-        const proxy = goose.proxy.Proxy.init(&conn, watcher_name, watcher_path, watcher_name);
-        var result = try proxy.call("RegisterStatusNotifierHost", .{GStr.new(host)});
-        result.deinit();
-
-        try conn.addMatch("type='signal',sender='" ++ watcher_name ++ "',interface='" ++ watcher_name ++ "'");
-        try conn.registerSignalHandler(watcher_name, "StatusNotifierItemRegistered", &onSignal, null);
-        try conn.registerSignalHandler(watcher_name, "StatusNotifierItemUnregistered", &onSignal, null);
-        try conn.addMatch("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='" ++ watcher_name ++ "'");
-    }
-    try conn.registerSignalHandler("org.freedesktop.DBus", "NameOwnerChanged", &onNameOwnerChanged, null);
+    try watcher.init(ctx);
 
     try conn.addMatch("type='signal',interface='" ++ item_interface ++ "'");
     inline for (.{ "NewTitle", "NewIcon", "NewStatus" }) |member| {
-        try conn.registerSignalHandler(item_interface, member, &onSignal, null);
+        try conn.registerSignalHandler(item_interface, member, &onItemSignal, null);
     }
+    try dbusmenu.init();
 }
 
 pub fn fd(_: Context) ?std.posix.fd_t {
@@ -117,95 +67,171 @@ pub fn fd(_: Context) ?std.posix.fd_t {
 
 pub fn update(_: Context) !?i32 {
     while (try conn.dispatch()) {}
-    while (changed) {
-        changed = false;
-        try read();
+    while (changed or stale) {
+        stale = false;
+        if (changed) {
+            changed = false;
+            try read();
+        } else {
+            var i = items.items.len;
+            while (i > 0) {
+                i -= 1;
+                if (items.items[i].stale) refresh(i);
+            }
+        }
         while (try conn.dispatch()) {}
     }
+    dbusmenu.update();
     return null;
 }
 
-pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f64 {
+pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64) !?f64 {
     if (items.items.len == 0) return null;
     const size = @round(ctx.config.font_size);
     var pos = x;
     for (items.items, 0..) |item, i| {
         if (i > 0) pos += 2 * unit(ctx);
-        const p = item.image orelse {
-            pos += try icon(ctx, ztx, default_icon, pos, y);
+        const w = itemWidth(ctx, item);
+        const z = ztx orelse {
+            pos += w;
             continue;
         };
-        if (ztx) |z| try image.draw(z, p, pos, y + middle(ctx) - size / 2, @intFromFloat(size));
-        pos += size;
+        if (hovered != null and hovered.?.output == output and hovered.?.index == i) {
+            z.setSourceToPixel(.{ .argb = highlight(ctx) });
+            try rect(z, pos - unit(ctx), y + middle(ctx) - size / 2 - unit(ctx), w + 2 * unit(ctx), size + 2 * unit(ctx), unit(ctx));
+            z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
+        }
+        if (item.image) |p| {
+            try image.draw(z, p, pos, y + middle(ctx) - size / 2, @intFromFloat(size));
+        } else {
+            _ = try icon(ctx, z, default_icon, pos, y);
+        }
+        pos += w;
     }
     return pos - x;
 }
 
-fn onSignal(_: ?*anyopaque, _: goose.core.Message) void {
+pub fn input(ctx: Context, event: Event, _: *wl.Output, x: f64) void {
+    const item = items.items[itemAt(ctx, x) orelse return];
+
+    switch (event) {
+        .left => if (item.item_is_menu) openMenu(item) else activate(item, "Activate"),
+        .middle => activate(item, "SecondaryActivate"),
+        .right => openMenu(item),
+    }
+}
+
+pub fn hover(ctx: Context, output: *wl.Output, x: ?f64) void {
+    const index = if (x) |pos| itemAt(ctx, pos) else null;
+    const same = if (hovered) |h| index != null and h.output == output and h.index == index.? else index == null;
+    if (same) return;
+    hovered = if (index) |i| .{ .output = output, .index = i } else null;
+    modules.redraw_module = true;
+}
+
+pub fn setFlag(data: ?*anyopaque, _: goose.core.Message) void {
+    const flag: *bool = @ptrCast(data.?);
+    flag.* = true;
+}
+
+pub fn highlight(ctx: Context) z2d.pixel.ARGB {
+    var color = ctx.config.foreground;
+    color.a /= 6;
+    return color.multiply();
+}
+
+pub fn string(props: std.StringHashMap(GVariant), key: []const u8) []const u8 {
+    return switch (unwrap(props.get(key) orelse return "")) {
+        .string => |s| s.s,
+        .object_path => |o| o.s,
+        else => "",
+    };
+}
+
+pub fn boolean(props: std.StringHashMap(GVariant), key: []const u8, default: bool) bool {
+    const v = unwrap(props.get(key) orelse return default);
+    return if (v == .boolean) v.boolean else default;
+}
+
+pub fn unwrap(v: GVariant) GVariant {
+    return if (v == .variant) v.variant.* else v;
+}
+
+fn activate(item: Item, method: [:0]const u8) void {
+    const proxy = goose.proxy.Proxy.init(&conn, item.name, item.path, item_interface);
+    var result = proxy.call(method, .{ @as(i32, 0), @as(i32, 0) }) catch return;
+    result.deinit();
+}
+
+fn openMenu(item: Item) void {
+    if (item.menu.len == 0) return activate(item, "ContextMenu");
+    dbusmenu.show(item.name, item.menu);
+}
+
+fn itemAt(ctx: Context, x: f64) ?usize {
+    var pos: f64 = 0;
+    for (items.items, 0..) |item, i| {
+        pos += itemWidth(ctx, item);
+        if (x < pos + unit(ctx)) return i;
+        pos += 2 * unit(ctx);
+    }
+    return null;
+}
+
+fn itemWidth(ctx: Context, item: Item) f64 {
+    if (item.image != null) return @round(ctx.config.font_size);
+    return icon(ctx, null, default_icon, 0, 0) catch 0;
+}
+
+fn onItemSignal(_: ?*anyopaque, msg: goose.core.Message) void {
+    const sender = msg.header.getSender() orelse return;
+    const path = msg.header.getPath() orelse return;
+    for (items.items) |*item| {
+        if (std.mem.eql(u8, item.owner, sender) and std.mem.eql(u8, item.path, path)) {
+            item.stale = true;
+            stale = true;
+            return;
+        }
+    }
     changed = true;
 }
 
-fn onNameOwnerChanged(_: ?*anyopaque, msg: goose.core.Message) void {
+fn read() !void {
+    for (items.items) |*item| item.arena.deinit();
+    items.clearRetainingCapacity();
+
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
-    var decoder = goose.message.BodyDecoder.fromMessage(arena.allocator(), msg);
-    const name = (decoder.decode(GStr) catch return).s;
-    _ = decoder.decode(GStr) catch return; // old owner
-    const owner = (decoder.decode(GStr) catch return).s;
-
-    if (!watching) {
-        changed = true;
-        return;
-    }
-    if (owner.len > 0) return;
-    var i = registered.items.len;
-    while (i > 0) {
-        i -= 1;
-        const item = registered.items[i];
-        if (!std.mem.eql(u8, bus(item.s), name)) continue;
-        unregistered_signal.trigger(&conn, item) catch {};
-        gpa.free(item.s);
-        _ = registered.orderedRemove(i);
-        changed = true;
-    }
-    if (watcher) |w| w.RegisteredStatusNotifierItems.value = registered.items;
-}
-
-fn read() !void {
-    _ = items_arena.reset(.retain_capacity);
-    items = .empty;
-    const alloc = items_arena.allocator();
-
-    const services: []const GStr = if (watching) registered.items else blk: {
-        const proxy = goose.proxy.Proxy.init(&conn, watcher_name, watcher_path, watcher_name);
-        var result = try proxy.rawCall("org.freedesktop.DBus.Properties", "Get", .{ GStr.new(watcher_name), GStr.new("RegisteredStatusNotifierItems") });
-        defer result.deinit();
-        var decoder = result.reader();
-        const value = try decoder.decodeAlloc(GVariant);
-        const array = if (value == .variant) value.variant.* else value;
-        if (array != .array) break :blk &.{};
-
-        var list: std.ArrayList(GStr) = .empty;
-        for (array.array) |v| {
-            if (v == .string) try list.append(alloc, GStr.new(try alloc.dupeSentinel(u8, v.string.s, 0)));
-        }
-        break :blk list.items;
-    };
-
-    for (services) |service| {
-        const item = readItem(alloc, service.s) catch |err| {
+    for (try watcher.items(arena.allocator())) |service| {
+        const slash = std.mem.indexOfScalar(u8, service.s, '/') orelse service.s.len;
+        const path = if (slash < service.s.len) service.s[slash..] else "/StatusNotifierItem";
+        const item = readItem(service.s[0..slash], path) catch |err| {
             std.log.warn("tray: {s}: {t}", .{ service.s, err });
             continue;
         } orelse continue;
-        try items.append(alloc, item);
+        try items.append(gpa, item);
     }
     modules.redraw_module = true;
 }
 
-fn readItem(alloc: std.mem.Allocator, service: []const u8) !?Item {
-    const slash = std.mem.indexOfScalar(u8, service, '/') orelse service.len;
-    const name = try alloc.dupeSentinel(u8, service[0..slash], 0);
-    const path = try alloc.dupeSentinel(u8, if (slash < service.len) service[slash..] else "/StatusNotifierItem", 0);
+fn refresh(i: usize) void {
+    const old = &items.items[i];
+    old.stale = false;
+    const fresh = readItem(old.name, old.path) catch |err| {
+        std.log.warn("tray: {s}{s}: {t}", .{ old.name, old.path, err });
+        return;
+    };
+    old.arena.deinit();
+    if (fresh) |item| items.items[i] = item else _ = items.orderedRemove(i);
+    modules.redraw_module = true;
+}
+
+fn readItem(bus_name: []const u8, object: []const u8) !?Item {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    errdefer arena.deinit();
+    const alloc = arena.allocator();
+    const name = try alloc.dupeSentinel(u8, bus_name, 0);
+    const path = try alloc.dupeSentinel(u8, object, 0);
 
     const proxy = goose.proxy.Proxy.init(&conn, name, path, item_interface);
     var result = try proxy.rawCall("org.freedesktop.DBus.Properties", "GetAll", .{GStr.new(item_interface)});
@@ -213,19 +239,41 @@ fn readItem(alloc: std.mem.Allocator, service: []const u8) !?Item {
     var decoder = result.reader();
     const props = try decoder.decodeAlloc(std.StringHashMap(GVariant));
 
-    if (std.mem.eql(u8, string(props, "Status"), "Passive")) return null;
+    if (std.mem.eql(u8, string(props, "Status"), "Passive")) {
+        arena.deinit();
+        return null;
+    }
 
+    var item: Item = .{
+        .arena = undefined,
+        .name = name,
+        .path = path,
+        .owner = try uniqueName(alloc, name),
+        .menu = try alloc.dupeSentinel(u8, string(props, "Menu"), 0),
+        .item_is_menu = boolean(props, "ItemIsMenu", true),
+        .image = null,
+    };
     const icon_name = string(props, "IconName");
     const original = (image.load(icon_name, string(props, "IconThemePath")) catch |err| blk: {
         std.log.warn("tray: {s}: {t}", .{ icon_name, err });
         break :blk null;
     }) orelse if (props.get("IconPixmap")) |v| try pixmap(v) else null;
-    const p = original orelse {
-        std.log.warn("tray: {s}: no icon, defaulting to duck", .{service});
-        return .{ .image = null };
-    };
-    defer gpa.free(p.data);
-    return .{ .image = try image.shrink(alloc, p, max_size) };
+    if (original) |p| {
+        defer gpa.free(p.data);
+        item.image = try image.shrink(alloc, p, max_size);
+    } else {
+        std.log.warn("tray: {s}{s}: no icon, defaulting to duck", .{ name, path });
+    }
+    item.arena = arena;
+    return item;
+}
+
+fn uniqueName(alloc: std.mem.Allocator, name: [:0]const u8) ![]const u8 {
+    if (name.len == 0 or name[0] == ':') return name;
+    const dbus = goose.proxy.Proxy.init(&conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
+    var result = try dbus.call("GetNameOwner", .{GStr.new(name)});
+    defer result.deinit();
+    return alloc.dupe(u8, (try result.expect(GStr)).s);
 }
 
 fn pixmap(v: GVariant) !?Pixels {
@@ -248,13 +296,4 @@ fn pixmap(v: GVariant) !?Pixels {
         d.* = px.multiply();
     }
     return .{ .width = w, .height = h, .data = data };
-}
-
-fn string(props: std.StringHashMap(GVariant), key: []const u8) []const u8 {
-    const v = props.get(key) orelse return "";
-    return if (v == .string) v.string.s else "";
-}
-
-fn bus(service: []const u8) []const u8 {
-    return service[0 .. std.mem.indexOfScalar(u8, service, '/') orelse service.len];
 }

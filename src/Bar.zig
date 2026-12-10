@@ -3,6 +3,7 @@ const wl = wayland.client.wl;
 
 const z2d = @import("z2d");
 
+const Config = @import("Config.zig");
 const Context = @import("Context.zig");
 const Layer = @import("Layer.zig");
 const draw = @import("draw.zig");
@@ -14,7 +15,8 @@ output: *wl.Output,
 layer: Layer = undefined,
 
 // Input
-drawn: ?struct { ctx: Context, w: f64, h: f64 } = null,
+drawn: ?Context = null,
+spans: draw.Spans = .initFill(null),
 
 pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
     const bar = try ctx.arena.create(Bar);
@@ -22,7 +24,7 @@ pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
     try bar.layer.create(globals, output, "quackshell");
 
     const height: u32 = @intFromFloat(@ceil(draw.textHeight(ctx) + 2 * draw.unit(ctx)));
-    const layer_surface = bar.layer.layer_surface;
+    const layer_surface = bar.layer.role.layer;
     layer_surface.setSize(0, height);
     layer_surface.setAnchor(switch (ctx.config.position) {
         .top => .{ .top = true, .left = true, .right = true },
@@ -31,7 +33,11 @@ pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
 
     const gaps = ctx.config.gaps;
     layer_surface.setMargin(@intCast(gaps.top), @intCast(gaps.right), @intCast(gaps.bottom), @intCast(gaps.left));
-    layer_surface.setExclusiveZone(@intCast(height + gaps.top + gaps.bottom));
+    const inner = switch (ctx.config.position) {
+        .top => gaps.bottom,
+        .bottom => gaps.top,
+    };
+    layer_surface.setExclusiveZone(@intCast(height + inner));
 
     bar.layer.surface.commit();
     return bar;
@@ -44,15 +50,21 @@ pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
     defer ztx.deinit();
 
     if (ctx.config.style == .solid) try draw.background(frame.ctx, &ztx, frame.width, frame.height);
-    draw.zones(frame.ctx, &ztx, bar.output, frame.width, frame.height, null);
-    bar.drawn = .{ .ctx = frame.ctx, .w = frame.width, .h = frame.height };
+    bar.spans = .initFill(null);
+    draw.zones(frame.ctx, &ztx, bar.output, frame.width, frame.height, &bar.spans);
+    bar.drawn = frame.ctx;
 
     bar.layer.commit(frame);
 }
 
-pub fn hit(bar: *Bar, x: f64) ?draw.Hit {
-    const drawn = bar.drawn orelse return null;
-    var h: draw.Hit = .{ .x = x * @as(f64, @floatFromInt(bar.layer.scale)) / 120 };
-    draw.zones(drawn.ctx, null, bar.output, drawn.w, drawn.h, &h);
-    return if (h.module != null) h else null;
+/// The module at x and x relative to it, from where they were last drawn
+pub fn hit(bar: *Bar, x: f64) ?struct { module: Config.Module, offset: f64 } {
+    const ctx = bar.drawn orelse return null;
+    const pos = x * bar.layer.factor();
+    var it = bar.spans.iterator();
+    while (it.next()) |entry| {
+        const span = entry.value.* orelse continue;
+        if (pos >= span[0] - draw.unit(ctx) and pos < span[1] + draw.unit(ctx)) return .{ .module = entry.key, .offset = pos - span[0] };
+    }
+    return null;
 }

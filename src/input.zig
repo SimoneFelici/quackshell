@@ -5,27 +5,31 @@ const wl = wayland.client.wl;
 const wp = wayland.client.wp;
 
 const Bar = @import("Bar.zig");
+const Config = @import("Config.zig");
+const Menu = @import("Menu.zig");
 const Popup = @import("Popup.zig");
 const modules = @import("modules.zig");
 const Context = @import("Context.zig");
 
 pub const Event = enum { left, middle, right };
 
-pub const Click = struct { serial: u32, seat: *wl.Seat, surface: *wl.Surface };
+pub const Click = struct { serial: u32, seat: *wl.Seat, surface: *wl.Surface, x: f64 };
 pub var last_click: ?Click = null;
 
 pub const State = struct {
     bars: *const std.ArrayList(*Bar),
     popup: *Popup,
+    menu: *Menu,
     cursor_shape: ?*wp.CursorShapeManagerV1 = null,
     cursor: ?*wp.CursorShapeDeviceV1 = null,
     pointer: ?*wl.Pointer = null,
     touch: ?*wl.Touch = null,
     seat: ?*wl.Seat = null,
-    /// Under the pointer
     surface: ?*wl.Surface = null,
     bar: ?*Bar = null,
+    hovered: ?struct { bar: *Bar, module: Config.Module } = null,
     on_popup: bool = false,
+    on_menu: bool = false,
     x: f64 = 0,
     y: f64 = 0,
     serial: u32 = 0,
@@ -56,6 +60,7 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
         .enter => |ev| {
             state.bar = find(state, ev.surface);
             state.on_popup = state.popup.has(ev.surface);
+            state.on_menu = state.menu.has(ev.surface);
             state.surface = ev.surface;
             state.x = ev.surface_x.toDouble();
             state.y = ev.surface_y.toDouble();
@@ -63,17 +68,20 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
             if (state.cursor == null) {
                 if (state.cursor_shape) |manager| state.cursor = manager.getPointer(pointer) catch null;
             }
-            setCursor(state, true);
+            setCursor(state, hover(state), true);
         },
         .leave => {
+            if (state.on_menu) _ = state.menu.hover(null);
             state.bar = null;
             state.on_popup = false;
+            state.on_menu = false;
             state.surface = null;
+            _ = hover(state);
         },
         .motion => |ev| {
             state.x = ev.surface_x.toDouble();
             state.y = ev.surface_y.toDouble();
-            setCursor(state, false);
+            setCursor(state, hover(state), false);
         },
         .button => |ev| {
             if (ev.state != .pressed) return;
@@ -83,8 +91,14 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
                 0x112 => .middle,
                 else => return,
             };
-            if (state.seat != null and state.surface != null) last_click = .{ .serial = ev.serial, .seat = state.seat.?, .surface = state.surface.? };
-            if (state.on_popup) state.popup.input(button, state.x, state.y) else send(state.bar, state.x, button);
+            if (state.seat != null and state.surface != null) last_click = .{ .serial = ev.serial, .seat = state.seat.?, .surface = state.surface.?, .x = state.x };
+            if (state.on_popup) {
+                state.popup.input(button, state.x, state.y);
+            } else if (state.on_menu) {
+                state.menu.input(button, state.x, state.y);
+            } else {
+                send(state.bar, state.x, button);
+            }
         },
         else => {},
     }
@@ -93,9 +107,11 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
 fn touchListener(_: *wl.Touch, event: wl.Touch.Event, state: *State) void {
     switch (event) {
         .down => |ev| {
-            if (state.seat != null and ev.surface != null) last_click = .{ .serial = ev.serial, .seat = state.seat.?, .surface = ev.surface.? };
+            if (state.seat != null and ev.surface != null) last_click = .{ .serial = ev.serial, .seat = state.seat.?, .surface = ev.surface.?, .x = ev.x.toDouble() };
             if (state.popup.has(ev.surface)) {
                 state.popup.input(.left, ev.x.toDouble(), ev.y.toDouble());
+            } else if (state.menu.has(ev.surface)) {
+                state.menu.input(.left, ev.x.toDouble(), ev.y.toDouble());
             } else {
                 send(find(state, ev.surface), ev.x.toDouble(), .left);
             }
@@ -107,16 +123,27 @@ fn touchListener(_: *wl.Touch, event: wl.Touch.Event, state: *State) void {
 fn send(bar: ?*Bar, x: f64, event: Event) void {
     const b = bar orelse return;
     const h = b.hit(x) orelse return;
-    modules.input(b.drawn.?.ctx, h.module.?, event, b.output, h.offset);
+    modules.input(b.drawn.?, h.module, event, b.output, h.offset);
 }
 
-fn setCursor(state: *State, force: bool) void {
+fn hover(state: *State) bool {
+    if (state.on_menu) return state.menu.hover(.{ state.x, state.y });
+
+    const hit = if (state.bar) |bar| bar.hit(state.x) else null;
+    if (state.hovered) |old| {
+        if (hit == null or old.bar != state.bar.? or old.module != hit.?.module) modules.hover(old.bar.drawn.?, old.module, old.bar.output, null);
+    }
+    state.hovered = null;
+    const h = hit orelse return state.on_popup;
+    const bar = state.bar.?;
+    modules.hover(bar.drawn.?, h.module, bar.output, h.offset);
+    state.hovered = .{ .bar = bar, .module = h.module };
+    return modules.clickable(bar.drawn.?, h.module);
+}
+
+fn setCursor(state: *State, clickable: bool, force: bool) void {
     const cursor = state.cursor orelse return;
-    const shape: wp.CursorShapeDeviceV1.Shape = if (state.on_popup) .pointer else shape: {
-        const bar = state.bar orelse return;
-        const h = bar.hit(state.x);
-        break :shape if (h != null and modules.clickable(bar.drawn.?.ctx, h.?.module.?)) .pointer else .default;
-    };
+    const shape: wp.CursorShapeDeviceV1.Shape = if (clickable) .pointer else .default;
     if (!force and shape == state.shape) return;
     cursor.setShape(state.serial, shape);
     state.shape = shape;

@@ -17,10 +17,10 @@ const Popup = @This();
 
 layer: ?Layer = null,
 dirty: bool = false,
+module: Config.Module = undefined,
 
 drawn: ?Context = null,
 
-/// Creates, resizes, draws or destroys the popup
 pub fn update(popup: *Popup, ctx: Context, globals: *const Globals) !void {
     if (popup.layer) |*layer| {
         if (layer.closed) {
@@ -36,12 +36,13 @@ pub fn update(popup: *Popup, ctx: Context, globals: *const Globals) !void {
     const width: u32 = @intFromFloat(@ceil(size[0]));
     const height: u32 = @intFromFloat(@ceil(size[1]));
     popup.dirty = false;
+    popup.module = module;
 
     const layer = if (popup.layer) |*l| l else return popup.create(ctx, globals, module, width, height);
     if (width != layer.width or height != layer.height) {
         layer.width = width;
         layer.height = height;
-        layer.layer_surface.setSize(width, height);
+        layer.role.layer.setSize(width, height);
     }
     layer.dirty = true;
 
@@ -60,12 +61,10 @@ pub fn has(popup: *const Popup, surface: ?*wl.Surface) bool {
     return surface == layer.surface;
 }
 
-/// Sends an input event to the module
 pub fn input(popup: *Popup, event: Event, x: f64, y: f64) void {
     const ctx = popup.drawn orelse return;
     const layer = popup.layer orelse return;
-    const factor = @as(f64, @floatFromInt(layer.scale)) / 120;
-    modules.popupInput(ctx, event, x * factor, y * factor);
+    modules.popupInput(ctx, popup.module, event, x * layer.factor(), y * layer.factor());
 }
 
 fn create(popup: *Popup, ctx: Context, globals: *const Globals, module: Config.Module, width: u32, height: u32) !void {
@@ -75,7 +74,7 @@ fn create(popup: *Popup, ctx: Context, globals: *const Globals, module: Config.M
     try layer.create(globals, null, "quackshell-popup");
     layer.width = width;
     layer.height = height;
-    layer.layer_surface.setSize(width, height);
+    layer.role.layer.setSize(width, height);
 
     var anchor: zwlr.LayerSurfaceV1.Anchor = switch (ctx.config.position) {
         .top => .{ .top = true },
@@ -83,10 +82,10 @@ fn create(popup: *Popup, ctx: Context, globals: *const Globals, module: Config.M
     };
     anchor.left = std.mem.indexOfScalar(Config.Module, ctx.config.left, module) != null;
     anchor.right = std.mem.indexOfScalar(Config.Module, ctx.config.right, module) != null;
-    layer.layer_surface.setAnchor(anchor);
+    layer.role.layer.setAnchor(anchor);
 
     const gaps = ctx.config.gaps;
-    layer.layer_surface.setMargin(@intCast(gaps.top), @intCast(gaps.right), @intCast(gaps.bottom), @intCast(gaps.left));
+    layer.role.layer.setMargin(@intCast(gaps.top), @intCast(gaps.right), @intCast(gaps.bottom), @intCast(gaps.left));
 
     layer.surface.commit();
 }

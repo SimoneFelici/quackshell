@@ -99,7 +99,7 @@ pub const Gaps = struct {
 pub const Position = enum { top, bottom };
 
 pub const Time = struct {
-    format: []const u8 = "%d %b %Y %H:%M:%S",
+    format: []const u8 = "%d/%m/%Y %H:%M:%S",
 };
 
 pub const WindowTitle = struct {
