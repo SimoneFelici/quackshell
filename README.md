@@ -86,12 +86,17 @@ The configuration is in `~/.config/quackshell/config.zon`.
     .left = .{ .workspaces, .window_title },
     .center = .{ .time, .notifications },
     .right = .{ .tray, .system, .battery, .audio },
-
     .groups = .{.{ .workspaces, .window_title }},
+
+    .background = .{ .a = 255, .r = 0, .g = 30, .b = 39 },
+    .foreground = .{ .a = 255, .r = 156, .g = 194, .b = 195 },
 
     .workspaces = .{
         .scope = .monitor,
+        .active_foreground = .{ .a = 255, .r = 0, .g = 40, .b = 49 },
+        .active_background = .{ .a = 255, .r = 243, .g = 75, .b = 0 },
     },
+
     .system = .{
         .indicators = .{ .cpu, .memory, .temperature },
         .interface = "eno1",
