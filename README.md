@@ -1,8 +1,11 @@
 # quackshell
 
 quackshell is a simple status bar inspired by [ashell](https://github.com/MalpenZibo/ashell).
+
 One thing that I didn't like from ashell was the absurd amount of dependencies that it needed to be a status bar.
+
 Another thing was that it had too many features and is now basically a system shell.
+
 I still really liked how simple the configuration is compared to other bars like Waybar.
 
 ## Configuration
