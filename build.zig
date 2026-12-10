@@ -5,8 +5,9 @@ const Translator = @import("translate_c").Translator;
 const Module = @import("src/Module.zig").Module;
 
 pub fn build(b: *std.Build) void {
-    const target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{});
+    const prod = b.option(bool, "prod", "Production build") orelse false;
+    const target = if (prod) b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .cpu_model = .baseline }) else b.standardTargetOptions(.{});
+    const optimize = if (prod) .safe else b.standardOptimizeOption(.{});
 
     const translate_c = b.dependency("translate_c", .{});
     const c: Translator = .init(translate_c, .{
@@ -119,6 +120,19 @@ pub fn build(b: *std.Build) void {
     exe.root_module.addOptions("build_options", options);
     exe.root_module.linkSystemLibrary("wayland-client", .{});
     b.installArtifact(exe);
+
+    if (prod) {
+        const name = "quackshell-" ++ @import("build.zig.zon").version ++ "-x86_64.tar.xz";
+        const files = b.addWriteFiles();
+        _ = files.addCopyFile(exe.getEmittedBin(), "quackshell");
+
+        const tar = b.addSystemCommand(&.{ "tar", "-cJf" });
+        const archive = tar.addOutputFileArg(name);
+        tar.addArg("-C");
+        tar.addDirectoryArg(files.getDirectory());
+        tar.addArgs(&.{"quackshell"});
+        b.getInstallStep().dependOn(&b.addInstallFile(archive, name).step);
+    }
 
     const run_step = b.step("run", "Run the app");
 
