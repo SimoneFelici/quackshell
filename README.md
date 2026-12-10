@@ -141,14 +141,14 @@ CPU, memory, temperature and network.
 | `command` | `null` | command to run on click |
 
 ### battery
- 
+
 The batteries.
 Needs upower.service
- 
+
 | Option | Default | |
 |---|---|---|
 | `types` | `.all` | `.all` or specify the devices to show: `.{ .specific = .{ .battery, .mouse } }` |
- 
+
 Device types:
 `.unknown`, `.line_power`, `.battery`, `.ups`, `.monitor`, `.mouse`, `.keyboard`, `.pda`, `.phone`, `.media_player`, `.tablet`, `.computer`, `.gaming_input`, `.pen`, `.touchpad`, `.modem`, `.network`, `.headset`, `.speakers`, `.headphones`, `.video`, `.other_audio`, `.remote_control`, `.printer`, `.scanner`, `.camera`, `.wearable`, `.toy`, `.bluetooth_generic`.
 
@@ -200,7 +200,7 @@ zig build -Doptimize=ReleaseSafe
 ./zig-out/bin/quackshell
 ```
 
-By default, all the modules are compiled,
+By default, all the modules are compiled.
 Using `-Dmodules` compiles only the ones listed:
 
 ```bash
