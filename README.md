@@ -88,7 +88,7 @@ The configuration is in `~/.config/quackshell/config.zon`.
     .right = .{ .tray, .system, .battery, .audio },
     .groups = .{.{ .workspaces, .window_title }},
 
-    .background = .{ .a = 255, .r = 0, .g = 30, .b = 39 },
+    .background = .{ .a = 230, .r = 0, .g = 30, .b = 39 },
     .foreground = .{ .a = 255, .r = 156, .g = 194, .b = 195 },
 
     .workspaces = .{
