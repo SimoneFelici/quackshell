@@ -51,7 +51,6 @@ pub fn seatListener(seat: *wl.Seat, event: wl.Seat.Event, state: *State) void {
                 state.touch = touch;
             }
         },
-        .name => {},
     }
 }
 

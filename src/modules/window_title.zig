@@ -36,7 +36,7 @@ pub fn init(ctx: Context) !void {
 
 pub fn bind(_: Context, registry: *wl.Registry, name: u32, interface: [*:0]const u8, version: u32) void {
     if (std.mem.orderZ(u8, interface, zwlr.ForeignToplevelManagerV1.interface.name) != .eq) return;
-    const manager = registry.bind(name, zwlr.ForeignToplevelManagerV1, @min(version, 3)) catch return;
+    const manager = registry.bind(name, zwlr.ForeignToplevelManagerV1, @min(version, 1)) catch return;
     manager.setListener(*State, managerListener, &state);
 }
 

@@ -37,19 +37,19 @@ pub fn build(b: *std.Build) void {
     scanner.addSystemProtocol("staging/cursor-shape/cursor-shape-v1.xml");
     scanner.addCustomProtocol(wlr_protocols.path("unstable/wlr-layer-shell-unstable-v1.xml"));
 
-    scanner.generate("wl_compositor", 7);
-    scanner.generate("wl_output", 4);
-    scanner.generate("wl_shm", 3);
+    scanner.generate("wl_compositor", 4);
+    scanner.generate("wl_output", 1);
+    scanner.generate("wl_shm", 1);
     scanner.generate("xdg_wm_base", 3);
-    scanner.generate("zwlr_layer_shell_v1", 5);
+    scanner.generate("zwlr_layer_shell_v1", 1);
     scanner.generate("wp_viewporter", 1);
     scanner.generate("wp_fractional_scale_manager_v1", 1);
-    scanner.generate("wl_seat", 8);
+    scanner.generate("wl_seat", 1);
     scanner.generate("wp_cursor_shape_manager_v1", 1);
 
     if (enabled(modules, .window_title)) {
         scanner.addCustomProtocol(wlr_protocols.path("unstable/wlr-foreign-toplevel-management-unstable-v1.xml"));
-        scanner.generate("zwlr_foreign_toplevel_manager_v1", 3);
+        scanner.generate("zwlr_foreign_toplevel_manager_v1", 1);
     }
     if (enabled(modules, .workspaces)) {
         scanner.addSystemProtocol("staging/ext-workspace/ext-workspace-v1.xml");
