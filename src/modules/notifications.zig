@@ -166,7 +166,7 @@ pub fn popup(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
     if (ztx) |z| z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
 
     var y: f64 = 0;
-    for (shown.items, 0..) |n, i| {
+    for (shown.items[0..@min(shown.items.len, config.visible)], 0..) |n, i| {
         if (i > 0) y += 2 * unit(ctx);
         y = try notification(ctx, ztx, n, y);
     }
@@ -175,7 +175,7 @@ pub fn popup(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
 
 pub fn popupInput(ctx: Context, event: Event, _: f64, y: f64) void {
     var top: f64 = 0;
-    const n = for (shown.items) |item| {
+    const n = for (shown.items[0..@min(shown.items.len, config.visible)]) |item| {
         const bottom = notification(ctx, null, item, top) catch return;
         if (y < bottom) break item;
         top = bottom + 2 * unit(ctx);

@@ -173,4 +173,5 @@ pub const Audio = struct {
 pub const Notifications = struct {
     timeout: u32 = 5000,
     lines: u32 = 5,
+    visible: u32 = 5,
 };
