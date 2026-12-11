@@ -52,7 +52,7 @@ The configuration is in `~/.config/quackshell/config.zon`.
     },
     .window_title = .{
         .max_length = 60,
-        .font_size = 14,
+        .font_size = null,
     },
     .workspaces = .{
         .scope = .all,
@@ -88,19 +88,21 @@ The configuration is in `~/.config/quackshell/config.zon`.
     .center = .{ .time, .notifications },
     .right = .{ .tray, .system, .battery, .audio },
     .groups = .{.{ .workspaces, .window_title }},
-
     .background = .{ .a = 230, .r = 0, .g = 30, .b = 39 },
     .foreground = .{ .a = 255, .r = 156, .g = 194, .b = 195 },
-
     .workspaces = .{
         .scope = .monitor,
-        .active_foreground = .{ .a = 255, .r = 0, .g = 40, .b = 49 },
+        .active_foreground = .{ .a = 255, .r = 0, .g = 30, .b = 39 },
         .active_background = .{ .a = 255, .r = 243, .g = 75, .b = 0 },
     },
-
     .system = .{
         .indicators = .{ .cpu, .memory, .temperature },
         .interface = "eno1",
+        .command = "missioncenter",
+    },
+    .window_title = .{
+        .max_length = 75,
+        .font_size = 14,
     },
 }
 ```
@@ -123,7 +125,7 @@ Needs `wlr-foreign-toplevel-management` support.
 | Option | Default | |
 |---|---|---|
 | `max_length` | `60` | max title length |
-| `font_size` | `14` | font size of the title |
+| `font_size` | `null` | font size of the title, if null defaults to font_size |
 
 ### workspaces
 

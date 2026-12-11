@@ -36,7 +36,7 @@ pub fn validate(config: Config) !void {
         std.log.err("font_size must be greater than 0", .{});
         ok = false;
     }
-    if (config.window_title.font_size <= 0) {
+    if (config.window_title.font_size orelse 1 <= 0) {
         std.log.err("window_title.font_size must be greater than 0", .{});
         ok = false;
     }
@@ -108,7 +108,7 @@ pub const Time = struct {
 
 pub const WindowTitle = struct {
     max_length: usize = 60,
-    font_size: f64 = 14,
+    font_size: ?f64 = null,
 };
 
 pub const Workspaces = struct {

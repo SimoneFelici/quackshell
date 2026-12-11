@@ -27,9 +27,9 @@ var state: State = .{};
 
 pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f64 {
     const title = if (state.active) |toplevel| toplevel.title else return null;
-    var small = ctx;
-    small.config.font_size = ctx.config.window_title.font_size;
-    return try text(small, ztx, title, x, y + middle(ctx) - middle(small));
+    var sized = ctx;
+    sized.config.font_size = ctx.config.window_title.font_size orelse ctx.config.font_size;
+    return try text(sized, ztx, title, x, y + middle(ctx) - middle(sized));
 }
 
 pub fn init(ctx: Context) !void {
