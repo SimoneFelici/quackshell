@@ -52,6 +52,7 @@ The configuration is in `~/.config/quackshell/config.zon`.
     },
     .window_title = .{
         .max_length = 60,
+        .font_size = 14,
     },
     .workspaces = .{
         .scope = .all,
@@ -122,6 +123,7 @@ Needs `wlr-foreign-toplevel-management` support.
 | Option | Default | |
 |---|---|---|
 | `max_length` | `60` | max title length |
+| `font_size` | `14` | font size of the title |
 
 ### workspaces
 

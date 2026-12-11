@@ -8,6 +8,7 @@ const z2d = @import("z2d");
 const Context = @import("../Context.zig");
 const modules = @import("../modules.zig");
 const text = @import("../draw.zig").text;
+const middle = @import("../draw.zig").middle;
 
 const State = struct {
     gpa: std.mem.Allocator = undefined,
@@ -26,7 +27,9 @@ var state: State = .{};
 
 pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f64 {
     const title = if (state.active) |toplevel| toplevel.title else return null;
-    return try text(ctx, ztx, title, x, y);
+    var small = ctx;
+    small.config.font_size = ctx.config.window_title.font_size;
+    return try text(small, ztx, title, x, y + middle(ctx) - middle(small));
 }
 
 pub fn init(ctx: Context) !void {
