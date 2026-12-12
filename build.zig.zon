@@ -38,11 +38,6 @@
             .url = "git+https://codeberg.org/ziglang/translate-c?ref=zig-0.17.x#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
             .hash = "translate_c-2.0.2-Q_BUWvBNBwDnyehSiuAJmdFcMYHYGA-Jc3KiYdrV2Dqx",
         },
-        .nerd_fonts_symbols = .{
-            .url = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/NerdFontsSymbolsOnly.tar.xz",
-            .hash = "N-V-__8AAMlwTwAhAtzTNEG7Eg4j7oI33o0_gzLbwDalYZEE",
-            .lazy = true,
-        },
         .pulseaudio = .{
             .url = "git+https://github.com/andrewrk/pulseaudio#b6ff9a7da57592609adbfad000039b0c01f26344",
             .hash = "pulseaudio-16.1.1-10-mk_62DNlNwCDcTJ5iGhTxeCoetuAFKE1FrYNw5AErtX-",
@@ -51,6 +46,11 @@
         .zigimg = .{
             .url = "git+https://github.com/zigimg/zigimg#7bc6e14b9af263ba28b6ff9cc02c1bc456363bd3",
             .hash = "zigimg-0.1.0-8_eo2k2sGAA2W-wzlu9NVeIXOhzDrOde9ZiRoHsv15FN",
+            .lazy = true,
+        },
+        .zig_nerd_symbols = .{
+            .url = "git+https://github.com/SimoneFelici/zig-nerd-symbols#27e4aa0591e441c675c09558bcb1ee7456577429d2cb1cb2f537e0e9ec9984a9",
+            .hash = "zig_nerd_symbols-0.1.0-omi7FYc1AAAW9bsuHm0iFbF1En5UU01dhSmdWFO5DSRn",
             .lazy = true,
         },
     },

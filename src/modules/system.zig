@@ -3,6 +3,7 @@ const std = @import("std");
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
 const z2d = @import("z2d");
+const glyphs = @import("nerd_symbols").glyphs;
 
 const Config = @import("../Config.zig");
 const Context = @import("../Context.zig");
@@ -18,11 +19,11 @@ const Indicator = Config.System.Indicator;
 const sensors = [_][]const u8{ "coretemp", "k10temp", "zenpower", "cpu_thermal" };
 
 const icons: std.EnumArray(Indicator, []const u8) = .init(.{
-    .cpu = "\u{f2db}",
-    .memory = "\u{efc5}",
-    .temperature = "\u{f2c9}",
-    .download = "\u{f063}",
-    .upload = "\u{f062}",
+    .cpu = glyphs.fa_microchip,
+    .memory = glyphs.fa_memory,
+    .temperature = glyphs.fa_thermometer_half,
+    .download = glyphs.fa_arrow_down,
+    .upload = glyphs.fa_arrow_up,
 });
 
 const Net = struct { rx: u64, tx: u64 };

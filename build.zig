@@ -61,7 +61,47 @@ pub fn build(b: *std.Build) void {
         scanner.generate("xdg_activation_v1", 1);
     }
 
-    const symbols = if (enabled(modules, .system) or enabled(modules, .battery) or enabled(modules, .audio) or enabled(modules, .notifications) or enabled(modules, .tray)) b.lazyDependency("nerd_fonts_symbols", .{}) else null;
+    // Nerd symbols used
+    const glyphs: []const []const u8 = &.{
+        // system
+        "fa-microchip",
+        "fa-memory",
+        "fa-thermometer_half",
+        "fa-arrow_down",
+        "fa-arrow_up",
+        // battery
+        "md-battery_alert_variant_outline",
+        "md-battery_20",
+        "md-battery_40",
+        "md-battery_60",
+        "md-battery_80",
+        "md-battery",
+        "md-battery_charging",
+        "md-cellphone",
+        "md-google_controller",
+        "md-headphones",
+        "md-headset",
+        "md-keyboard",
+        "md-mouse",
+        "md-pen",
+        "md-speaker",
+        "md-tablet",
+        // audio
+        "md-volume_off",
+        "md-volume_low",
+        "md-volume_medium",
+        "md-volume_high",
+        "md-microphone_off",
+        "md-microphone",
+        // notifications
+        "md-bell",
+        // tray
+        "md-duck",
+        "md-check",
+        "md-chevron_right",
+        "md-chevron_down",
+    };
+    const symbols = if (enabled(modules, .system) or enabled(modules, .battery) or enabled(modules, .audio) or enabled(modules, .notifications) or enabled(modules, .tray)) b.lazyDependency("zig_nerd_symbols", .{ .glyphs = glyphs }) else null;
 
     // Dependencies
     const z2d = b.dependency("z2d", .{
@@ -107,7 +147,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     exe.root_module.addImport("c", c.mod);
-    if (symbols) |dep| exe.root_module.addAnonymousImport("icons", .{ .root_source_file = dep.path("SymbolsNerdFont-Regular.ttf") });
+    if (symbols) |dep| exe.root_module.addImport("nerd_symbols", dep.module("nerd_symbols"));
 
     exe.root_module.addImport("wayland", wayland);
     exe.root_module.addImport("z2d", z2d);

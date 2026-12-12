@@ -4,6 +4,7 @@ const goose = @import("goose");
 const GStr = goose.core.value.GStr;
 const GVariant = goose.core.value.GVariant;
 const z2d = @import("z2d");
+const glyphs = @import("nerd_symbols").glyphs;
 
 const Context = @import("../../Context.zig");
 const Event = @import("../../input.zig").Event;
@@ -17,10 +18,6 @@ const unit = @import("../../draw.zig").unit;
 const tray = @import("../tray.zig");
 
 const interface = "com.canonical.dbusmenu";
-
-const check_icon = "\u{f012c}";
-const closed_icon = "\u{f0142}";
-const open_icon = "\u{f0140}";
 
 const Kind = enum { item, separator, submenu };
 
@@ -71,8 +68,8 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
     const toggles = for (o.entries) |e| {
         if (visible(o.entries, e) and e.checked != null) break true;
     } else false;
-    const check = if (toggles) try icon(ctx, null, check_icon, 0, 0) + unit(ctx) else 0;
-    const arrow = try icon(ctx, null, closed_icon, 0, 0) + 2 * unit(ctx);
+    const check = if (toggles) try icon(ctx, null, glyphs.md_check, 0, 0) + unit(ctx) else 0;
+    const arrow = try icon(ctx, null, glyphs.md_chevron_right, 0, 0) + 2 * unit(ctx);
 
     var w: f64 = 0;
     var h: f64 = 2 * pad;
@@ -99,9 +96,9 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
             try rect(z, pad, @round(y + unit(ctx)), w - 2 * pad, 1, 0);
         } else {
             const x = pad + indent(ctx, e);
-            if (e.checked == true) _ = try icon(ctx, z, check_icon, x, y + unit(ctx) / 2);
+            if (e.checked == true) _ = try icon(ctx, z, glyphs.md_check, x, y + unit(ctx) / 2);
             _ = try text(ctx, z, e.label, x + check, y + unit(ctx) / 2);
-            if (e.kind == .submenu) _ = try icon(ctx, z, if (open(o.entries, e.id)) open_icon else closed_icon, w - pad - arrow + 2 * unit(ctx), y + unit(ctx) / 2);
+            if (e.kind == .submenu) _ = try icon(ctx, z, if (open(o.entries, e.id)) glyphs.md_chevron_down else glyphs.md_chevron_right, w - pad - arrow + 2 * unit(ctx), y + unit(ctx) / 2);
         }
         y += rowHeight(ctx, e.kind);
     }

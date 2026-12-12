@@ -6,6 +6,7 @@ const GVariant = goose.core.value.GVariant;
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
 const z2d = @import("z2d");
+const glyphs = @import("nerd_symbols").glyphs;
 
 const Context = @import("../Context.zig");
 const image = @import("../image.zig");
@@ -21,7 +22,6 @@ const watcher = @import("tray/watcher.zig");
 
 const item_interface = "org.kde.StatusNotifierItem";
 
-const default_icon = "\u{f01e5}";
 const max_size = 64;
 
 const Item = struct {
@@ -104,7 +104,7 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64
         if (item.image) |p| {
             try image.draw(z, p, pos, y + middle(ctx) - size / 2, @intFromFloat(size));
         } else {
-            _ = try icon(ctx, z, default_icon, pos, y);
+            _ = try icon(ctx, z, glyphs.md_duck, pos, y);
         }
         pos += w;
     }
@@ -180,7 +180,7 @@ fn itemAt(ctx: Context, x: f64) ?usize {
 
 fn itemWidth(ctx: Context, item: Item) f64 {
     if (item.image != null) return @round(ctx.config.font_size);
-    return icon(ctx, null, default_icon, 0, 0) catch 0;
+    return icon(ctx, null, glyphs.md_duck, 0, 0) catch 0;
 }
 
 fn onItemSignal(_: ?*anyopaque, msg: goose.core.Message) void {

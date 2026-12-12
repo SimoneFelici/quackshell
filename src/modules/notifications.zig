@@ -7,6 +7,7 @@ const wayland = @import("wayland");
 const wl = wayland.client.wl;
 const xdg = wayland.client.xdg;
 const z2d = @import("z2d");
+const glyphs = @import("nerd_symbols").glyphs;
 
 const Config = @import("../Config.zig");
 const Context = @import("../Context.zig");
@@ -27,7 +28,6 @@ const path = "/org/freedesktop/Notifications";
 const capabilities = [_]GStr{ GStr.new("body"), GStr.new("actions") };
 
 const width = 20;
-const default_icon = "\u{f009a}";
 const max_size = 128;
 
 const Notification = struct {
@@ -216,7 +216,7 @@ fn notification(ctx: Context, ztx: ?*z2d.Context, n: Notification, top: f64) !f6
 /// Draws the image and returns its width
 /// If NULL returns the width
 fn drawImage(ctx: Context, ztx: ?*z2d.Context, pixels: ?Pixels, x: f64, y: f64) !f64 {
-    const p = pixels orelse return icon(ctx, ztx, default_icon, x, y);
+    const p = pixels orelse return icon(ctx, ztx, glyphs.md_bell, x, y);
     const size: usize = @intFromFloat(@round(2 * textHeight(ctx)));
     if (ztx) |z| try image.draw(z, p, x, y, size);
     return @floatFromInt(size);

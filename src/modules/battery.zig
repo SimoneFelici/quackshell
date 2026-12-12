@@ -6,6 +6,7 @@ const GVariant = goose.core.value.GVariant;
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
 const z2d = @import("z2d");
+const glyphs = @import("nerd_symbols").glyphs;
 
 const Config = @import("../Config.zig");
 const Context = @import("../Context.zig");
@@ -19,9 +20,13 @@ const Type = Config.Battery.Type;
 const upower = "org.freedesktop.UPower";
 
 const levels = [_][]const u8{
-    "\u{f008e}", "\u{f007a}", "\u{f007b}", "\u{f007c}", "\u{f007d}", "\u{f007e}", "\u{f007f}", "\u{f0080}", "\u{f0081}", "\u{f0082}", "\u{f0079}",
+    glyphs.md_battery_alert_variant_outline,
+    glyphs.md_battery_20,
+    glyphs.md_battery_40,
+    glyphs.md_battery_60,
+    glyphs.md_battery_80,
+    glyphs.md_battery,
 };
-const charging_icon = "\u{f0084}";
 
 const Device = struct {
     type: Type = .unknown,
@@ -67,23 +72,23 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, _: *wl.Output, x: f64, y: f64) !?f
     var width: ?f64 = null;
     for (devices[0..count]) |device| {
         const symbol = switch (device.type) {
-            .battery => if (device.charging) charging_icon else levels[@min(device.percentage, 100) / 10],
-            .mouse => "\u{f037d}",
-            .keyboard => "\u{f030c}",
-            .tablet => "\u{f04f6}",
-            .pen => "\u{f03ea}",
-            .headphones => "\u{f02cb}",
-            .headset => "\u{f02ce}",
-            .speakers => "\u{f04c3}",
-            .gaming_input => "\u{f02b4}",
-            .phone => "\u{f011c}",
-            else => "\u{f0079}",
+            .battery => if (device.charging) glyphs.md_battery_charging else levels[if (device.percentage < 15) 0 else (@min(device.percentage, 100) + 10) / 20],
+            .mouse => glyphs.md_mouse,
+            .keyboard => glyphs.md_keyboard,
+            .tablet => glyphs.md_tablet,
+            .pen => glyphs.md_pen,
+            .headphones => glyphs.md_headphones,
+            .headset => glyphs.md_headset,
+            .speakers => glyphs.md_speaker,
+            .gaming_input => glyphs.md_google_controller,
+            .phone => glyphs.md_cellphone,
+            else => glyphs.md_battery,
         };
         var buf: [8]u8 = undefined;
         const str = try std.fmt.bufPrint(&buf, "{d}%", .{device.percentage});
         var pos = x + if (width) |w| w + 2 * unit(ctx) else 0;
         pos += try icon(ctx, ztx, symbol, pos, y) + unit(ctx);
-        if (device.charging and device.type != .battery) pos += try icon(ctx, ztx, charging_icon, pos, y) + unit(ctx);
+        if (device.charging and device.type != .battery) pos += try icon(ctx, ztx, glyphs.md_battery_charging, pos, y) + unit(ctx);
         pos += try text(ctx, ztx, str, pos, y);
         width = pos - x;
     }

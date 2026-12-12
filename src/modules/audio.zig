@@ -5,6 +5,7 @@ const pa = @import("pulseaudio");
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
 const z2d = @import("z2d");
+const glyphs = @import("nerd_symbols").glyphs;
 
 const Context = @import("../Context.zig");
 const modules = @import("../modules.zig");
@@ -123,17 +124,17 @@ fn get(volumes: Volumes, item: Item) ?Volume {
 fn drawItem(ctx: Context, ztx: ?*z2d.Context, item: Item, value: Volume, x: f64, y: f64) !f64 {
     const symbol = switch (item) {
         .output => if (value.muted)
-            "\u{f0581}"
+            glyphs.md_volume_off
         else if (value.percent < 34)
-            "\u{f057f}"
+            glyphs.md_volume_low
         else if (value.percent < 67)
-            "\u{f0580}"
+            glyphs.md_volume_medium
         else
-            "\u{f057e}",
+            glyphs.md_volume_high,
         .input => if (value.muted)
-            "\u{f036d}"
+            glyphs.md_microphone_off
         else
-            "\u{f036c}",
+            glyphs.md_microphone,
     };
     var buf: [8]u8 = undefined;
     const str = try std.fmt.bufPrint(&buf, "{d}%", .{value.percent});

@@ -105,7 +105,7 @@ pub fn text(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64) !
 /// If NULL returns the width
 pub fn icon(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64) !f64 {
     if (icon_font == null) {
-        const file = try z2d.font.File.loadBuffer(@embedFile("icons"));
+        const file = try z2d.font.File.loadBuffer(@import("nerd_symbols").font);
         icon_font = try file.loadFontIndex(0);
     }
     var icons = ctx;
