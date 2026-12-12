@@ -111,7 +111,7 @@ pub fn input(ctx: Context, event: Event, _: f64, y: f64) void {
     const e = o.entries[entryAt(ctx, y) orelse return];
     if (e.kind == .separator or !e.enabled) return;
     if (e.kind == .item) {
-        const proxy = goose.proxy.Proxy.init(&tray.conn, o.name, o.path, interface);
+        const proxy = goose.proxy.Proxy.init(tray.conn, o.name, o.path, interface);
         var result = proxy.call("Event", .{ e.id, GStr.new("clicked"), GVariant{ .int32 = 0 }, @as(u32, 0) }) catch null;
         if (result) |*r| r.deinit();
         return close();
@@ -146,7 +146,7 @@ pub fn close() void {
 }
 
 fn read(name: [:0]const u8, path: [:0]const u8) !void {
-    const proxy = goose.proxy.Proxy.init(&tray.conn, name, path, interface);
+    const proxy = goose.proxy.Proxy.init(tray.conn, name, path, interface);
     var result = try proxy.call("GetLayout", .{ @as(i32, 0), @as(i32, -1), @as([]const GStr, &.{}) });
     defer result.deinit();
     var decoder = result.reader();
@@ -162,7 +162,7 @@ fn read(name: [:0]const u8, path: [:0]const u8) !void {
 }
 
 fn aboutToShow(name: [:0]const u8, path: [:0]const u8, id: i32) void {
-    const proxy = goose.proxy.Proxy.init(&tray.conn, name, path, interface);
+    const proxy = goose.proxy.Proxy.init(tray.conn, name, path, interface);
     var result = proxy.call("AboutToShow", .{id}) catch return;
     result.deinit();
 }

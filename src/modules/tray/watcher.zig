@@ -49,7 +49,7 @@ const Watcher = struct {
         try registered.append(gpa, GStr.new(item));
         self.RegisteredStatusNotifierItems.value = registered.items;
         watcher = self;
-        try registered_signal.trigger(&tray.conn, GStr.new(item));
+        try registered_signal.trigger(tray.conn, GStr.new(item));
         tray.changed = true;
     }
 
@@ -57,7 +57,7 @@ const Watcher = struct {
 };
 
 pub fn init(ctx: Context) !void {
-    const conn = &tray.conn;
+    const conn = tray.conn;
     watching = true;
     conn.registerObject(Watcher, watcher_name, watcher_path, {}) catch |err| switch (err) {
         error.NameAlreadyExists => watching = false,
@@ -83,7 +83,7 @@ pub fn init(ctx: Context) !void {
 pub fn items(alloc: std.mem.Allocator) ![]const GStr {
     if (watching) return registered.items;
 
-    const proxy = goose.proxy.Proxy.init(&tray.conn, watcher_name, watcher_path, watcher_name);
+    const proxy = goose.proxy.Proxy.init(tray.conn, watcher_name, watcher_path, watcher_name);
     var result = try proxy.rawCall("org.freedesktop.DBus.Properties", "Get", .{ GStr.new(watcher_name), GStr.new("RegisteredStatusNotifierItems") });
     defer result.deinit();
     var decoder = result.reader();
@@ -118,7 +118,7 @@ fn onNameOwnerChanged(_: ?*anyopaque, msg: goose.core.Message) void {
         const item = registered.items[i];
         const slash = std.mem.indexOfScalar(u8, item.s, '/') orelse item.s.len;
         if (!std.mem.eql(u8, item.s[0..slash], name)) continue;
-        unregistered_signal.trigger(&tray.conn, item) catch {};
+        unregistered_signal.trigger(tray.conn, item) catch {};
         gpa.free(item.s);
         _ = registered.orderedRemove(i);
         tray.changed = true;

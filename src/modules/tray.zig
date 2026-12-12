@@ -10,6 +10,7 @@ const glyphs = @import("nerd_symbols").glyphs;
 
 const Context = @import("../Context.zig");
 const image = @import("../image.zig");
+const session = @import("../session.zig");
 const Pixels = image.Pixels;
 const Event = @import("../input.zig").Event;
 const modules = @import("../modules.zig");
@@ -35,7 +36,7 @@ const Item = struct {
     stale: bool = false,
 };
 
-pub var conn: goose.Connection = undefined;
+pub var conn: *goose.Connection = undefined;
 pub var gpa: std.mem.Allocator = undefined;
 pub var changed = true;
 var stale = false;
@@ -51,7 +52,7 @@ pub const menuClose = dbusmenu.close;
 pub fn init(ctx: Context) !void {
     gpa = ctx.gpa;
     try image.init(ctx);
-    conn = try goose.Connection.initWithBackend(ctx.gpa, .Session, ctx.io, ctx.environ, .poll);
+    conn = try session.connection(ctx);
     try watcher.init(ctx);
 
     try conn.addMatch("type='signal',interface='" ++ item_interface ++ "'");
@@ -158,7 +159,7 @@ pub fn unwrap(v: GVariant) GVariant {
 }
 
 fn activate(item: Item, method: [:0]const u8) void {
-    const proxy = goose.proxy.Proxy.init(&conn, item.name, item.path, item_interface);
+    const proxy = goose.proxy.Proxy.init(conn, item.name, item.path, item_interface);
     var result = proxy.call(method, .{ @as(i32, 0), @as(i32, 0) }) catch return;
     result.deinit();
 }
@@ -233,7 +234,7 @@ fn readItem(bus_name: []const u8, object: []const u8) !?Item {
     const name = try alloc.dupeSentinel(u8, bus_name, 0);
     const path = try alloc.dupeSentinel(u8, object, 0);
 
-    const proxy = goose.proxy.Proxy.init(&conn, name, path, item_interface);
+    const proxy = goose.proxy.Proxy.init(conn, name, path, item_interface);
     var result = try proxy.rawCall("org.freedesktop.DBus.Properties", "GetAll", .{GStr.new(item_interface)});
     defer result.deinit();
     var decoder = result.reader();
@@ -270,7 +271,7 @@ fn readItem(bus_name: []const u8, object: []const u8) !?Item {
 
 fn uniqueName(alloc: std.mem.Allocator, name: [:0]const u8) ![]const u8 {
     if (name.len == 0 or name[0] == ':') return name;
-    const dbus = goose.proxy.Proxy.init(&conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
+    const dbus = goose.proxy.Proxy.init(conn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus");
     var result = try dbus.call("GetNameOwner", .{GStr.new(name)});
     defer result.deinit();
     return alloc.dupe(u8, (try result.expect(GStr)).s);

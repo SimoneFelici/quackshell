@@ -12,6 +12,7 @@ const glyphs = @import("nerd_symbols").glyphs;
 const Config = @import("../Config.zig");
 const Context = @import("../Context.zig");
 const image = @import("../image.zig");
+const session = @import("../session.zig");
 const Pixels = image.Pixels;
 const input = @import("../input.zig");
 const Event = input.Event;
@@ -40,7 +41,7 @@ const Notification = struct {
     image: ?Pixels,
 };
 
-var conn: goose.Connection = undefined;
+var conn: *goose.Connection = undefined;
 var gpa: std.mem.Allocator = undefined;
 var io: std.Io = undefined;
 var config: Config.Notifications = undefined;
@@ -126,7 +127,7 @@ pub fn init(ctx: Context) !void {
     config = ctx.config.notifications;
 
     try image.init(ctx);
-    conn = try goose.Connection.initWithBackend(ctx.gpa, .Session, ctx.io, ctx.environ, .poll);
+    conn = try session.connection(ctx);
 
     try conn.registerObject(Server, name, path, {});
 }
@@ -186,7 +187,7 @@ pub fn popupInput(ctx: Context, event: Event, _: f64, y: f64) void {
     switch (event) {
         .left => {
             if (n.default and requestToken(n.id)) return;
-            if (n.default) action_signal.trigger(&conn, .{ n.id, GStr.new("default") }) catch {};
+            if (n.default) action_signal.trigger(conn, .{ n.id, GStr.new("default") }) catch {};
             close(n.id, .dismissed) catch {};
         },
         .right => close(n.id, .dismissed) catch {},
@@ -326,8 +327,8 @@ fn requestToken(id: u32) bool {
 fn tokenListener(token: *xdg.ActivationTokenV1, event: xdg.ActivationTokenV1.Event, id: *u32) void {
     switch (event) {
         .done => |ev| {
-            token_signal.trigger(&conn, .{ id.*, GStr.new(std.mem.span(ev.token)) }) catch {};
-            action_signal.trigger(&conn, .{ id.*, GStr.new("default") }) catch {};
+            token_signal.trigger(conn, .{ id.*, GStr.new(std.mem.span(ev.token)) }) catch {};
+            action_signal.trigger(conn, .{ id.*, GStr.new("default") }) catch {};
             close(id.*, .dismissed) catch {};
             token.destroy();
         },
@@ -340,7 +341,7 @@ fn close(id: u32, reason: Reason) !void {
     var removed = shown.orderedRemove(i);
     removed.arena.deinit();
     modules.redraw_popup = true;
-    try closed_signal.trigger(&conn, .{ id, @backingInt(reason) });
+    try closed_signal.trigger(conn, .{ id, @backingInt(reason) });
 }
 
 fn find(id: u32) ?usize {
