@@ -190,7 +190,16 @@ Tray icons with their menus.
 Left click opens the menu or the app, middle click its secondary action, right click the menu.
 
 ## Download
-TODO
+
+### Binaries
+
+Donwload the latest binaries from [github](https://github.com/SimoneFelici/quackshell/releases/latest
+):
+
+### Arch Linux
+
+- [quackshell-bin](https://aur.archlinux.org/packages/quackshell-bin)
+- [quackshell-git](https://aur.archlinux.org/packages/quackshell-git)
 
 ## Build
 
