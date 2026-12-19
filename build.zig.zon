@@ -35,8 +35,8 @@
             .hash = "known_folders-0.0.0-Fy-PJiLLAABzqCdF6GWFmE36oCwioOh6Uxj4FF1Neanr",
         },
         .translate_c = .{
-            .url = "git+https://codeberg.org/ziglang/translate-c?ref=zig-0.17.x#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
-            .hash = "translate_c-2.0.2-Q_BUWvBNBwDnyehSiuAJmdFcMYHYGA-Jc3KiYdrV2Dqx",
+            .url = "git+https://codeberg.org/ziglang/translate-c?ref=2.0.2#c11030012dc325d446474d17b78c242fd1d622ec",
+            .hash = "translate_c-2.0.2-Q_BUWvBNBwBgPKQJPblip6M7AHNK_IPNPmyv4rSIQMQc",
         },
         .pulseaudio = .{
             .url = "git+https://github.com/andrewrk/pulseaudio#b6ff9a7da57592609adbfad000039b0c01f26344",
@@ -49,7 +49,7 @@
             .lazy = true,
         },
         .zig_nerd_symbols = .{
-            .url = "git+https://github.com/SimoneFelici/zig-nerd-symbols#27e4aa0591e441c675c09558bcb1ee7456577429d2cb1cb2f537e0e9ec9984a9",
+            .url = "git+https://github.com/SimoneFelici/zig-nerd-symbols#7a78cb5aa99f01af6e3e882529b77bd435394f2efa88c7afde1611147374ab42",
             .hash = "zig_nerd_symbols-0.1.0-omi7FYc1AAAW9bsuHm0iFbF1En5UU01dhSmdWFO5DSRn",
             .lazy = true,
         },
