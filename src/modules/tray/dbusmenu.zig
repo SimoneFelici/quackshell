@@ -72,7 +72,7 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
     const arrow = try icon(ctx, null, glyphs.md_chevron_right, 0, 0) + 2 * unit(ctx);
 
     var w: f64 = 0;
-    var h: f64 = 2 * pad;
+    var h: f64 = pad;
     for (o.entries) |e| {
         if (!visible(o.entries, e)) continue;
         h += rowHeight(ctx, e.kind);
@@ -82,7 +82,7 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
     const z = ztx orelse return .{ w, h };
 
     try background(ctx, z, w, h);
-    var y = pad;
+    var y = pad / 2;
     for (o.entries, 0..) |e, i| {
         if (!visible(o.entries, e)) continue;
         if (hovered != null and hovered.? == i) {
@@ -239,7 +239,7 @@ fn label(alloc: std.mem.Allocator, str: []const u8) ![]const u8 {
 
 fn entryAt(ctx: Context, y: f64) ?usize {
     const o = opened orelse return null;
-    var bottom = ctx.config.padding;
+    var bottom = ctx.config.padding / 2;
     for (o.entries, 0..) |e, i| {
         if (!visible(o.entries, e)) continue;
         bottom += rowHeight(ctx, e.kind);
