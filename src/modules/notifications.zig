@@ -82,7 +82,7 @@ const Server = struct {
 
         const critical = if (hints.get("urgency")) |u| u == .byte and u.byte == 2 else false;
         const ms: i64 = if (timeout >= 0) timeout else if (critical) 0 else config.timeout;
-        const now = std.Io.Clock.now(.real, io).toMilliseconds();
+        const now = std.Io.Clock.now(.awake, io).toMilliseconds();
         const expires: ?i64 = if (ms > 0) now + ms else null;
 
         var id = replaces_id;
@@ -144,7 +144,7 @@ pub fn fd(_: Context) ?std.posix.fd_t {
 pub fn update(ctx: Context) !?i32 {
     while (try conn.dispatch()) {}
 
-    const now = std.Io.Clock.now(.real, ctx.io).toMilliseconds();
+    const now = std.Io.Clock.now(.awake, ctx.io).toMilliseconds();
     var next: ?i64 = null;
     var i = shown.items.len;
     while (i > 0) {
