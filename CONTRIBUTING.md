@@ -270,7 +270,7 @@ The bar height is `ceil(text_height + 2 * unit)`, where `text_height` is `|ascen
 #### Scaling
 
 On a monitor with fractional scaling the bar is drawn at the real resolution of the monitor,
-and `ctx` is already scaled: `font_size`, `padding`, `gaps` and `rounding` are multiplied by the scale.
+and `ctx` is already scaled: `font_size`, `padding`, `spacing` and `rounding` are multiplied by the scale.
 Derive every size from `ctx` (`unit(ctx)`, the width of the text) and not from fixed pixels, so that it scales too.
 
 ### Build

@@ -47,7 +47,7 @@ pub fn registryListener(registry: *wl.Registry, event: wl.Registry.Event, global
                 globals.input.cursor_shape = registry.bind(global.name, wp.CursorShapeManagerV1, 1) catch return;
             } else if (std.mem.orderZ(u8, global.interface, wl.Output.interface.name) == .eq) {
                 const output = registry.bind(global.name, wl.Output, @min(global.version, 1)) catch return;
-                globals.outputs.append(globals.ctx.arena, output) catch return;
+                globals.outputs.append(globals.ctx.gpa, output) catch return;
             } else {
                 modules.bind(globals.ctx, registry, global.name, global.interface, global.version);
             }

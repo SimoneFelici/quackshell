@@ -10,6 +10,7 @@ style: Style = .islands,
 background: z2d.pixel.ARGB = .{ .a = 255, .r = 0, .g = 0, .b = 255 },
 position: Position = .top,
 gaps: Gaps = .{},
+spacing: f64 = 5,
 rounding: u32 = 6,
 
 font: []const u8 = "monospace",

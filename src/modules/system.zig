@@ -126,11 +126,11 @@ fn cpu(ctx: Context) !u64 {
         if (i == 3 or i == 4) idle += value;
     }
 
-    const d_total = total - cpu_total;
-    const d_idle = idle - cpu_idle;
+    const d_total = total -| cpu_total;
+    const d_idle = idle -| cpu_idle;
     cpu_total = total;
     cpu_idle = idle;
-    return if (d_total == 0) 0 else 100 * (d_total - d_idle) / d_total;
+    return if (d_total == 0) 0 else 100 * (d_total -| d_idle) / d_total;
 }
 
 fn memory(ctx: Context) !u64 {

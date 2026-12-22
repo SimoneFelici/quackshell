@@ -66,7 +66,7 @@ pub fn update(ctx: Context) !?i32 {
     }
     if (!lost) return null;
 
-    const now = std.Io.Clock.now(.real, ctx.io).toMilliseconds();
+    const now = std.Io.Clock.now(.awake, ctx.io).toMilliseconds();
     if (now < retry) return @intCast(retry - now);
     retry = now + 1000;
     lost = false;

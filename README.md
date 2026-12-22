@@ -27,9 +27,10 @@ The configuration is in `~/.config/quackshell/config.zon`.
     // .top: bar at the top of the screen
     // .bottom: bar at the bottom of the screen
     .position = .top,
-    // Pixels between the bar and the edges of the screen,
-    // left is also the space between the islands
+    // Pixels between the bar and the edges of the screen
     .gaps = .{ .top = 5, .right = 5, .bottom = 0, .left = 5 },
+    // Pixels between the islands
+    .spacing = 5,
     // Radius of the corners
     .rounding = 6,
 

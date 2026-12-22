@@ -43,12 +43,7 @@ pub fn scaled(ctx: Context, factor: f64) Context {
     var s = ctx;
     s.config.font_size *= factor;
     s.config.padding *= factor;
-    s.config.gaps = .{
-        .top = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.top)) * factor)),
-        .right = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.right)) * factor)),
-        .bottom = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.bottom)) * factor)),
-        .left = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.gaps.left)) * factor)),
-    };
+    s.config.spacing *= factor;
     s.config.rounding = @intFromFloat(@round(@as(f64, @floatFromInt(ctx.config.rounding)) * factor));
     return s;
 }

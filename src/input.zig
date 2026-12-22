@@ -39,13 +39,24 @@ pub const State = struct {
 pub fn seatListener(seat: *wl.Seat, event: wl.Seat.Event, state: *State) void {
     switch (event) {
         .capabilities => |ev| {
-            state.seat = seat;
-            if (ev.capabilities.pointer and state.pointer == null) {
+            if (state.seat == null) state.seat = seat;
+            if (state.seat != seat) return;
+
+            if (!ev.capabilities.pointer) {
+                leave(state);
+                if (state.cursor) |cursor| cursor.destroy();
+                if (state.pointer) |pointer| pointer.destroy();
+                state.cursor = null;
+                state.pointer = null;
+            } else if (state.pointer == null) {
                 const pointer = seat.getPointer() catch return;
                 pointer.setListener(*State, pointerListener, state);
                 state.pointer = pointer;
             }
-            if (ev.capabilities.touch and state.touch == null) {
+            if (!ev.capabilities.touch) {
+                if (state.touch) |touch| touch.destroy();
+                state.touch = null;
+            } else if (state.touch == null) {
                 const touch = seat.getTouch() catch return;
                 touch.setListener(*State, touchListener, state);
                 state.touch = touch;
@@ -69,14 +80,7 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
             }
             setCursor(state, hover(state), true);
         },
-        .leave => {
-            if (state.on_menu) _ = state.menu.hover(null);
-            state.bar = null;
-            state.on_popup = false;
-            state.on_menu = false;
-            state.surface = null;
-            _ = hover(state);
-        },
+        .leave => leave(state),
         .motion => |ev| {
             state.x = ev.surface_x.toDouble();
             state.y = ev.surface_y.toDouble();
@@ -122,7 +126,16 @@ fn touchListener(_: *wl.Touch, event: wl.Touch.Event, state: *State) void {
 fn send(bar: ?*Bar, x: f64, event: Event) void {
     const b = bar orelse return;
     const h = b.hit(x) orelse return;
-    modules.input(b.drawn.?, h.module, event, b.output, h.offset);
+    modules.input(b.layer.drawn.?, h.module, event, b.output, h.offset);
+}
+
+fn leave(state: *State) void {
+    if (state.on_menu) _ = state.menu.hover(null);
+    state.bar = null;
+    state.on_popup = false;
+    state.on_menu = false;
+    state.surface = null;
+    _ = hover(state);
 }
 
 fn hover(state: *State) bool {
@@ -130,14 +143,20 @@ fn hover(state: *State) bool {
 
     const hit = if (state.bar) |bar| bar.hit(state.x) else null;
     if (state.hovered) |old| {
-        if (hit == null or old.bar != state.bar.? or old.module != hit.?.module) modules.hover(old.bar.drawn.?, old.module, old.bar.output, null);
+        if (hit == null or old.bar != state.bar.? or old.module != hit.?.module) modules.hover(old.bar.layer.drawn.?, old.module, old.bar.output, null);
     }
     state.hovered = null;
     const h = hit orelse return state.on_popup;
     const bar = state.bar.?;
-    modules.hover(bar.drawn.?, h.module, bar.output, h.offset);
+    modules.hover(bar.layer.drawn.?, h.module, bar.output, h.offset);
     state.hovered = .{ .bar = bar, .module = h.module };
-    return modules.clickable(bar.drawn.?, h.module);
+    return modules.clickable(bar.layer.drawn.?, h.module);
+}
+
+pub fn forget(state: *State, bar: *Bar) void {
+    if (state.bar != bar) return;
+    state.bar = null;
+    _ = hover(state);
 }
 
 fn setCursor(state: *State, clickable: bool, force: bool) void {

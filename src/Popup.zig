@@ -19,8 +19,6 @@ layer: ?Layer = null,
 dirty: bool = false,
 module: Config.Module = undefined,
 
-drawn: ?Context = null,
-
 pub fn update(popup: *Popup, ctx: Context, globals: *const Globals) !void {
     if (popup.layer) |*layer| {
         if (layer.closed) {
@@ -51,8 +49,6 @@ pub fn update(popup: *Popup, ctx: Context, globals: *const Globals) !void {
     defer ztx.deinit();
 
     _ = try modules.popup(frame.ctx, &ztx);
-    popup.drawn = frame.ctx;
-
     layer.commit(frame);
 }
 
@@ -62,8 +58,8 @@ pub fn has(popup: *const Popup, surface: ?*wl.Surface) bool {
 }
 
 pub fn input(popup: *Popup, event: Event, x: f64, y: f64) void {
-    const ctx = popup.drawn orelse return;
     const layer = popup.layer orelse return;
+    const ctx = layer.drawn orelse return;
     modules.popupInput(ctx, popup.module, event, x * layer.factor(), y * layer.factor());
 }
 

@@ -1,12 +1,8 @@
 const std = @import("std");
 
-const wayland = @import("wayland");
-const wl = wayland.client.wl;
 const z2d = @import("z2d");
 
-const Config = @import("Config.zig");
 const Context = @import("Context.zig");
-const modules = @import("modules.zig");
 
 pub fn unit(ctx: Context) f64 {
     return ctx.config.font_size / 4;
@@ -27,64 +23,6 @@ pub fn middle(ctx: Context) f64 {
 pub fn background(ctx: Context, ztx: *z2d.Context, w: f64, h: f64) !void {
     ztx.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
     try rect(ztx, 0, 0, w, h, @floatFromInt(ctx.config.rounding));
-}
-
-pub const Spans = std.EnumArray(Config.Module, ?[2]f64);
-
-pub fn zones(ctx: Context, ztx: *z2d.Context, output: *wl.Output, w: f64, h: f64, spans: *Spans) void {
-    ztx.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
-
-    const y = h / 2 - middle(ctx);
-    const center = ctx.config.center;
-    const right = ctx.config.right;
-
-    _ = zone(ctx, ztx, output, ctx.config.left, 0, y, h, spans);
-    _ = zone(ctx, ztx, output, center, (w - zone(ctx, null, output, center, 0, y, h, null)) / 2, y, h, spans);
-    _ = zone(ctx, ztx, output, right, w - zone(ctx, null, output, right, 0, y, h, null), y, h, spans);
-}
-
-/// Draw the modules of a zone and return the width
-/// If NULL returns the width
-fn zone(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, zone_modules: []const Config.Module, start: f64, y: f64, h: f64, spans: ?*Spans) f64 {
-    const pad = ctx.config.padding;
-    const gap: f64 = if (ctx.config.style == .islands) @floatFromInt(ctx.config.gaps.left) else 0;
-    var island_start: ?f64 = null;
-    var end = start;
-    var group: ?usize = null;
-    for (zone_modules) |module| {
-        const g = for (ctx.config.groups, 0..) |members, i| {
-            if (std.mem.indexOfScalar(Config.Module, members, module) != null) break i;
-        } else null;
-        const same = island_start != null and g != null and std.meta.eql(g, group);
-        const pos = if (same) end + 2 * unit(ctx) else if (island_start == null) start + pad else end + pad + gap + pad;
-
-        const w = (modules.draw(ctx, ztx, output, module, pos, y) catch |err| blk: {
-            std.log.err("module {t}: {t}", .{ module, err });
-            break :blk null;
-        }) orelse continue;
-
-        if (spans) |s| s.set(module, .{ pos, pos + w });
-
-        if (!same) {
-            if (island_start) |s| island(ctx, ztx, s, end + pad - s, h);
-            island_start = pos - pad;
-            group = g;
-        }
-        end = pos + w;
-    }
-    const s = island_start orelse return 0;
-    island(ctx, ztx, s, end + pad - s, h);
-    return end + pad - start;
-}
-
-fn island(ctx: Context, ztx: ?*z2d.Context, x: f64, w: f64, h: f64) void {
-    const z = ztx orelse return;
-    if (ctx.config.style != .islands) return;
-    z.setOperator(.dst_over);
-    z.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
-    rect(z, x, 0, w, h, @floatFromInt(ctx.config.rounding)) catch {};
-    z.setOperator(.src_over);
-    z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
 }
 
 var icon_font: ?z2d.font.Font = null;

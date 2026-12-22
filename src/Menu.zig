@@ -18,8 +18,6 @@ layer: ?Layer = null,
 dirty: bool = false,
 module: Config.Module = undefined,
 
-drawn: ?Context = null,
-
 x: i32 = 0,
 bar_height: i32 = 0,
 
@@ -55,8 +53,6 @@ pub fn update(menu: *Menu, ctx: Context, globals: *const Globals, bars: []const 
     defer ztx.deinit();
 
     _ = try modules.menu(frame.ctx, &ztx);
-    menu.drawn = frame.ctx;
-
     layer.commit(frame);
 }
 
@@ -66,15 +62,15 @@ pub fn has(menu: *const Menu, surface: ?*wl.Surface) bool {
 }
 
 pub fn input(menu: *Menu, event: Event, x: f64, y: f64) void {
-    const ctx = menu.drawn orelse return;
     const layer = menu.layer orelse return;
+    const ctx = layer.drawn orelse return;
     if (!inside(layer, .{ x, y })) return;
     modules.menuInput(ctx, menu.module, event, x * layer.factor(), y * layer.factor());
 }
 
 pub fn hover(menu: *Menu, pointer: ?[2]f64) bool {
-    const ctx = menu.drawn orelse return false;
     const layer = menu.layer orelse return false;
+    const ctx = layer.drawn orelse return false;
     const p = pointer orelse return modules.menuHover(ctx, menu.module, null);
     return modules.menuHover(ctx, menu.module, if (inside(layer, p)) p[1] * layer.factor() else null);
 }
@@ -112,7 +108,6 @@ fn place(menu: *const Menu, ctx: Context, globals: *const Globals, width: u32, h
     const top = ctx.config.position == .top;
     p.setAnchor(if (top) .bottom else .top);
     p.setGravity(if (top) .bottom else .top);
-    // As far from the bar as the notifications
     const gaps = ctx.config.gaps;
     p.setOffset(0, if (top) @intCast(gaps.top) else -@as(i32, @intCast(gaps.bottom)));
     p.setConstraintAdjustment(.{ .slide_x = true, .flip_y = true });
