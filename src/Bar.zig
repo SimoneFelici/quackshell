@@ -17,7 +17,6 @@ output: *wl.Output,
 layer: Layer = undefined,
 
 // Input
-drawn: ?Context = null,
 spans: std.EnumArray(Config.Module, ?[2]f64) = .initFill(null),
 
 pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
@@ -60,7 +59,6 @@ pub fn update(bar: *Bar, ctx: Context, shm: *wl.Shm) !void {
     if (ctx.config.style == .solid) try draw.background(frame.ctx, &ztx, frame.width, frame.height);
     bar.spans = .initFill(null);
     bar.zones(frame.ctx, &ztx, frame.width, frame.height);
-    bar.drawn = frame.ctx;
 
     bar.layer.commit(frame);
 }
@@ -123,7 +121,7 @@ fn island(ctx: Context, ztx: ?*z2d.Context, x: f64, w: f64, h: f64) void {
 
 /// The module at x and x relative to it, from where they were last drawn
 pub fn hit(bar: *Bar, x: f64) ?struct { module: Config.Module, offset: f64 } {
-    const ctx = bar.drawn orelse return null;
+    const ctx = bar.layer.drawn orelse return null;
     const pos = x * bar.layer.factor();
     var it = bar.spans.iterator();
     while (it.next()) |entry| {

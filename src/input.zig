@@ -126,7 +126,7 @@ fn touchListener(_: *wl.Touch, event: wl.Touch.Event, state: *State) void {
 fn send(bar: ?*Bar, x: f64, event: Event) void {
     const b = bar orelse return;
     const h = b.hit(x) orelse return;
-    modules.input(b.drawn.?, h.module, event, b.output, h.offset);
+    modules.input(b.layer.drawn.?, h.module, event, b.output, h.offset);
 }
 
 fn leave(state: *State) void {
@@ -143,14 +143,14 @@ fn hover(state: *State) bool {
 
     const hit = if (state.bar) |bar| bar.hit(state.x) else null;
     if (state.hovered) |old| {
-        if (hit == null or old.bar != state.bar.? or old.module != hit.?.module) modules.hover(old.bar.drawn.?, old.module, old.bar.output, null);
+        if (hit == null or old.bar != state.bar.? or old.module != hit.?.module) modules.hover(old.bar.layer.drawn.?, old.module, old.bar.output, null);
     }
     state.hovered = null;
     const h = hit orelse return state.on_popup;
     const bar = state.bar.?;
-    modules.hover(bar.drawn.?, h.module, bar.output, h.offset);
+    modules.hover(bar.layer.drawn.?, h.module, bar.output, h.offset);
     state.hovered = .{ .bar = bar, .module = h.module };
-    return modules.clickable(bar.drawn.?, h.module);
+    return modules.clickable(bar.layer.drawn.?, h.module);
 }
 
 pub fn forget(state: *State, bar: *Bar) void {

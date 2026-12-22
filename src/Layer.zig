@@ -25,6 +25,7 @@ closed: bool = false,
 // Drawing
 buffers: [2]Buffer = .{ .{}, .{} },
 dirty: bool = true,
+drawn: ?Context = null,
 
 // Fractional scaling
 viewport: ?*wp.Viewport = null,
@@ -106,6 +107,7 @@ pub fn commit(layer: *Layer, frame: Frame) void {
 
     frame.buffer.busy = true;
     layer.dirty = false;
+    layer.drawn = frame.ctx;
 }
 
 fn fractionalScale(layer: *Layer, globals: *const Globals) !void {
