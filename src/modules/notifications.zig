@@ -283,12 +283,16 @@ fn paragraph(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64, 
             while (rest.len > 0) {
                 var part = rest;
                 var w = try text(ctx, null, part, 0, 0);
-                while (w > max_width) {
-                    var end = part.len - 1;
-                    while (end > 0 and part[end] & 0xC0 == 0x80) end -= 1;
-                    if (end == 0) break;
-                    part = part[0..end];
-                    w = try text(ctx, null, part, 0, 0);
+                if (w > max_width) {
+                    part = rest[0..0];
+                    while (part.len < rest.len) {
+                        const len = std.unicode.utf8ByteSequenceLength(rest[part.len]) catch 1;
+                        const longer = rest[0..@min(part.len + len, rest.len)];
+                        const longer_w = try text(ctx, null, longer, 0, 0);
+                        if (part.len > 0 and longer_w > max_width) break;
+                        part = longer;
+                        w = longer_w;
+                    }
                 }
                 if (row_x > 0 and row_x + w > max_width) {
                     rows += 1;
