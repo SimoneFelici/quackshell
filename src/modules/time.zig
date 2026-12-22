@@ -32,7 +32,9 @@ pub fn update(ctx: Context) !?i32 {
         modules.redraw_module = true;
     }
 
-    const seconds = std.mem.indexOf(u8, fmt, "%S") != null or std.mem.indexOf(u8, fmt, "%T") != null;
+    const seconds = for ([_][]const u8{ "%S", "%T", "%X", "%c", "%r", "%s" }) |i| {
+        if (std.mem.indexOf(u8, fmt, i) != null) break true;
+    } else false;
     const step: i128 = if (seconds) 1_000 else 60_000;
     return @intCast(step - @mod(now.milliTimestamp(), step));
 }
