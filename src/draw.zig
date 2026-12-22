@@ -51,7 +51,8 @@ pub fn icon(ctx: Context, ztx: ?*z2d.Context, str: []const u8, x: f64, y: f64) !
     defer shaped.deinit(ctx.gpa);
     const e = shaped.extents();
     const baseline = y + middle(ctx) - e.y_bearing - e.height / 2;
-    return text(icons, ztx, str, x, baseline - @abs(icons.font.extents(size).ascender));
+    if (ztx != null) _ = try text(icons, ztx, str, x - e.x_bearing, baseline - @abs(icons.font.extents(size).ascender));
+    return e.width;
 }
 
 /// Draw rectangle

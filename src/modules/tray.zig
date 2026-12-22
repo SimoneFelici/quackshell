@@ -99,7 +99,7 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64
         };
         if (hovered != null and hovered.?.output == output and hovered.?.index == i) {
             z.setSourceToPixel(.{ .argb = highlight(ctx) });
-            try rect(z, pos - unit(ctx), y + middle(ctx) - size / 2 - unit(ctx), w + 2 * unit(ctx), size + 2 * unit(ctx), unit(ctx));
+            try rect(z, pos - unit(ctx), unit(ctx), w + 2 * unit(ctx), 2 * (y + middle(ctx) - unit(ctx)), @floatFromInt(ctx.config.rounding));
             z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
         }
         if (item.image) |p| {

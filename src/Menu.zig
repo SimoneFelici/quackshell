@@ -108,8 +108,8 @@ fn place(menu: *const Menu, ctx: Context, globals: *const Globals, width: u32, h
     const top = ctx.config.position == .top;
     p.setAnchor(if (top) .bottom else .top);
     p.setGravity(if (top) .bottom else .top);
-    const gaps = ctx.config.gaps;
-    p.setOffset(0, if (top) @intCast(gaps.top) else -@as(i32, @intCast(gaps.bottom)));
+    const gap: i32 = @intCast(ctx.config.gaps.top + ctx.config.gaps.bottom);
+    p.setOffset(0, if (top) gap else -gap);
     p.setConstraintAdjustment(.{ .slide_x = true, .flip_y = true });
     return p;
 }

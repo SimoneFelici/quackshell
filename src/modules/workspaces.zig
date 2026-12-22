@@ -40,24 +40,24 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context, output: *wl.Output, x: f64, y: f64
     const conf = ctx.config.workspaces;
     const u = unit(ctx);
 
-    var pos = x;
+    var width: ?f64 = null;
     for (state.workspaces.items) |ws| {
         if (!visible(ctx, ws, output)) continue;
 
-        const w = try text(ctx, null, ws.name, 0, 0) + 3 * u;
+        const pos = x + if (width) |prev| prev + 3 * u else 0;
+        const w = try text(ctx, null, ws.name, 0, 0);
         if (ztx) |z| {
             if (ws.active) {
                 z.setSourceToPixel(.{ .argb = conf.active_background.multiply() });
-                try rect(z, pos, u, w, 2 * (y + middle(ctx) - u), @floatFromInt(ctx.config.rounding));
+                try rect(z, pos - 1.5 * u, u, w + 3 * u, 2 * (y + middle(ctx) - u), @floatFromInt(ctx.config.rounding));
                 z.setSourceToPixel(.{ .argb = conf.active_foreground.multiply() });
             }
-            _ = try text(ctx, z, ws.name, pos + 1.5 * u, y);
+            _ = try text(ctx, z, ws.name, pos, y);
             z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
         }
-        pos += w;
+        width = pos - x + w;
     }
-    if (pos == x) return null;
-    return pos - x;
+    return width;
 }
 
 pub fn input(ctx: Context, event: Event, output: *wl.Output, x: f64) void {
@@ -67,12 +67,13 @@ pub fn input(ctx: Context, event: Event, output: *wl.Output, x: f64) void {
     var pos: f64 = 0;
     for (state.workspaces.items) |ws| {
         if (!visible(ctx, ws, output)) continue;
-        pos += (text(ctx, null, ws.name, 0, 0) catch return) + 3 * unit(ctx);
+        pos += (text(ctx, null, ws.name, 0, 0) catch return) + 1.5 * unit(ctx);
         if (x < pos) {
             ws.handle.activate();
             manager.commit();
             return;
         }
+        pos += 1.5 * unit(ctx);
     }
 }
 

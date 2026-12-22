@@ -69,7 +69,7 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
         if (visible(o.entries, e) and e.checked != null) break true;
     } else false;
     const check = if (toggles) try icon(ctx, null, glyphs.md_check, 0, 0) + unit(ctx) else 0;
-    const arrow = try icon(ctx, null, glyphs.md_chevron_right, 0, 0) + 2 * unit(ctx);
+    const arrow = try icon(ctx, null, glyphs.md_chevron_down, 0, 0) + 2 * unit(ctx);
 
     var w: f64 = 0;
     var h: f64 = pad;
@@ -98,7 +98,10 @@ pub fn draw(ctx: Context, ztx: ?*z2d.Context) !?[2]f64 {
             const x = pad + indent(ctx, e);
             if (e.checked == true) _ = try icon(ctx, z, glyphs.md_check, x, y + unit(ctx) / 2);
             _ = try text(ctx, z, e.label, x + check, y + unit(ctx) / 2);
-            if (e.kind == .submenu) _ = try icon(ctx, z, if (open(o.entries, e.id)) glyphs.md_chevron_down else glyphs.md_chevron_right, w - pad - arrow + 2 * unit(ctx), y + unit(ctx) / 2);
+            if (e.kind == .submenu) {
+                const chevron = if (open(o.entries, e.id)) glyphs.md_chevron_down else glyphs.md_chevron_right;
+                _ = try icon(ctx, z, chevron, w - pad - try icon(ctx, null, chevron, 0, 0), y + unit(ctx) / 2);
+            }
         }
         y += rowHeight(ctx, e.kind);
     }

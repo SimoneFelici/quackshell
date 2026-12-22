@@ -201,18 +201,24 @@ fn notification(ctx: Context, ztx: ?*z2d.Context, n: Notification, top: f64) !f6
     const w = width * ctx.config.font_size;
     const size = try drawImage(ctx, ztx, n.image, pad, top + pad);
     const x = pad + size + 2 * unit(ctx);
-    var y = try paragraph(ctx, ztx, n.summary, x, top + pad, w - x - pad, 0);
-    y = try paragraph(ctx, ztx, n.body, x, y, w - x - pad, ctx.config.notifications.lines);
-    y = @max(y, top + pad + size) + pad;
+    const text_w = w - x - pad;
+    const lines = ctx.config.notifications.lines;
+    const summary_h = try paragraph(ctx, null, n.summary, x, 0, text_w, 0);
+    const text_h = try paragraph(ctx, null, n.body, x, summary_h, text_w, lines);
+    const h = @max(text_h, size) + 2 * pad;
 
     if (ztx) |z| {
+        const y = top + (h - text_h) / 2;
+        _ = try paragraph(ctx, z, n.summary, x, y, text_w, 0);
+        _ = try paragraph(ctx, z, n.body, x, y + summary_h, text_w, lines);
+
         z.setOperator(.dst_over);
         z.setSourceToPixel(.{ .argb = ctx.config.background.multiply() });
-        try rect(z, 0, top, w, y - top, @floatFromInt(ctx.config.rounding));
+        try rect(z, 0, top, w, h, @floatFromInt(ctx.config.rounding));
         z.setOperator(.src_over);
         z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
     }
-    return y;
+    return top + h;
 }
 
 /// Draws the image and returns its width

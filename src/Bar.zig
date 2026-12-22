@@ -88,7 +88,7 @@ fn zone(bar: *Bar, ctx: Context, ztx: ?*z2d.Context, zone_modules: []const Confi
             if (std.mem.indexOfScalar(Config.Module, members, module) != null) break i;
         } else null;
         const same = island_start != null and g != null and std.meta.eql(g, group);
-        const pos = if (same) end + 2 * draw.unit(ctx) else if (island_start == null) start + pad else end + pad + gap + pad;
+        const pos = if (same) end + 3 * draw.unit(ctx) else if (island_start == null) start + pad else end + pad + gap + pad;
 
         const w = (modules.draw(ctx, ztx, bar.output, module, pos, y) catch |err| blk: {
             std.log.err("module {t}: {t}", .{ module, err });
@@ -119,14 +119,21 @@ fn island(ctx: Context, ztx: ?*z2d.Context, x: f64, w: f64, h: f64) void {
     z.setSourceToPixel(.{ .argb = ctx.config.foreground.multiply() });
 }
 
-/// The module at x and x relative to it, from where they were last drawn
-pub fn hit(bar: *Bar, x: f64) ?struct { module: Config.Module, offset: f64 } {
+const Hit = struct { module: Config.Module, offset: f64 };
+
+pub fn hit(bar: *Bar, x: f64) ?Hit {
     const ctx = bar.layer.drawn orelse return null;
     const pos = x * bar.layer.factor();
+    var nearest: ?Hit = null;
+    var distance = ctx.config.padding;
     var it = bar.spans.iterator();
     while (it.next()) |entry| {
         const span = entry.value.* orelse continue;
-        if (pos >= span[0] - draw.unit(ctx) and pos < span[1] + draw.unit(ctx)) return .{ .module = entry.key, .offset = pos - span[0] };
+        const offset = std.math.clamp(pos, span[0], span[1]) - span[0];
+        const d = @abs(pos - span[0] - offset);
+        if (d > distance) continue;
+        distance = d;
+        nearest = .{ .module = entry.key, .offset = offset };
     }
-    return null;
+    return nearest;
 }
