@@ -81,7 +81,11 @@ pub fn init(ctx: Context) !void {
 }
 
 pub fn items(alloc: std.mem.Allocator) ![]const GStr {
-    if (watching) return registered.items;
+    var list: std.ArrayList(GStr) = .empty;
+    if (watching) {
+        for (registered.items) |item| try list.append(alloc, GStr.new(try alloc.dupeSentinel(u8, item.s, 0)));
+        return list.items;
+    }
 
     const proxy = goose.proxy.Proxy.init(tray.conn, watcher_name, watcher_path, watcher_name);
     var result = try proxy.rawCall("org.freedesktop.DBus.Properties", "Get", .{ GStr.new(watcher_name), GStr.new("RegisteredStatusNotifierItems") });
@@ -91,7 +95,6 @@ pub fn items(alloc: std.mem.Allocator) ![]const GStr {
     const array = if (value == .variant) value.variant.* else value;
     if (array != .array) return &.{};
 
-    var list: std.ArrayList(GStr) = .empty;
     for (array.array) |v| {
         if (v == .string) try list.append(alloc, GStr.new(try alloc.dupeSentinel(u8, v.string.s, 0)));
     }
