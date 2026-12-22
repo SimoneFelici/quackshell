@@ -1,12 +1,14 @@
 # quackshell
 
-quackshell is a simple status bar inspired by [ashell](https://github.com/MalpenZibo/ashell).
+A simple status bar inspired by [ashell](https://github.com/MalpenZibo/ashell).
 
 One thing that I didn't like from ashell was the absurd amount of dependencies that it needed to be a status bar.
 
 Another thing was that it had too many features and is now basically a system shell.
 
 I still really liked how simple the configuration is compared to other bars like Waybar.
+
+quackshell aims to keep the simple out-of-the-box experience, with a small set of dependencies and features.
 
 ## Configuration
 
@@ -25,9 +27,10 @@ The configuration is in `~/.config/quackshell/config.zon`.
     // .top: bar at the top of the screen
     // .bottom: bar at the bottom of the screen
     .position = .top,
-    // Pixels between the bar and the edges of the screen,
-    // left is also the space between the islands
+    // Pixels between the bar and the edges of the screen
     .gaps = .{ .top = 5, .right = 5, .bottom = 0, .left = 5 },
+    // Pixels between the islands
+    .spacing = 5,
     // Radius of the corners
     .rounding = 6,
 
@@ -190,7 +193,16 @@ Tray icons with their menus.
 Left click opens the menu or the app, middle click its secondary action, right click the menu.
 
 ## Download
-TODO
+
+### Binaries
+
+Donwload the latest binaries from [github](https://github.com/SimoneFelici/quackshell/releases/latest
+):
+
+### Arch Linux
+
+- [quackshell-bin](https://aur.archlinux.org/packages/quackshell-bin)
+- [quackshell-git](https://aur.archlinux.org/packages/quackshell-git)
 
 ## Build
 
