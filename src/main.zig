@@ -64,7 +64,7 @@ pub fn main(init: std.process.Init) !void {
             i -= 1;
             if (!bars.items[i].layer.closed) continue;
             const bar = bars.swapRemove(i);
-            input_state.forget(bar);
+            input.forget(&input_state, bar);
             bar.destroy(ctx);
         }
 

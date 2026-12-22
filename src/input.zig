@@ -39,13 +39,24 @@ pub const State = struct {
 pub fn seatListener(seat: *wl.Seat, event: wl.Seat.Event, state: *State) void {
     switch (event) {
         .capabilities => |ev| {
-            state.seat = seat;
-            if (ev.capabilities.pointer and state.pointer == null) {
+            if (state.seat == null) state.seat = seat;
+            if (state.seat != seat) return;
+
+            if (!ev.capabilities.pointer) {
+                leave(state);
+                if (state.cursor) |cursor| cursor.destroy();
+                if (state.pointer) |pointer| pointer.destroy();
+                state.cursor = null;
+                state.pointer = null;
+            } else if (state.pointer == null) {
                 const pointer = seat.getPointer() catch return;
                 pointer.setListener(*State, pointerListener, state);
                 state.pointer = pointer;
             }
-            if (ev.capabilities.touch and state.touch == null) {
+            if (!ev.capabilities.touch) {
+                if (state.touch) |touch| touch.destroy();
+                state.touch = null;
+            } else if (state.touch == null) {
                 const touch = seat.getTouch() catch return;
                 touch.setListener(*State, touchListener, state);
                 state.touch = touch;
@@ -69,14 +80,7 @@ fn pointerListener(pointer: *wl.Pointer, event: wl.Pointer.Event, state: *State)
             }
             setCursor(state, hover(state), true);
         },
-        .leave => {
-            if (state.on_menu) _ = state.menu.hover(null);
-            state.bar = null;
-            state.on_popup = false;
-            state.on_menu = false;
-            state.surface = null;
-            _ = hover(state);
-        },
+        .leave => leave(state),
         .motion => |ev| {
             state.x = ev.surface_x.toDouble();
             state.y = ev.surface_y.toDouble();
@@ -123,6 +127,15 @@ fn send(bar: ?*Bar, x: f64, event: Event) void {
     const b = bar orelse return;
     const h = b.hit(x) orelse return;
     modules.input(b.drawn.?, h.module, event, b.output, h.offset);
+}
+
+fn leave(state: *State) void {
+    if (state.on_menu) _ = state.menu.hover(null);
+    state.bar = null;
+    state.on_popup = false;
+    state.on_menu = false;
+    state.surface = null;
+    _ = hover(state);
 }
 
 fn hover(state: *State) bool {
