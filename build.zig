@@ -3,6 +3,7 @@ const Scanner = @import("wayland").Scanner;
 
 const Translator = @import("translate_c").Translator;
 const Module = @import("src/Module.zig").Module;
+const version = @import("build.zig.zon").version;
 
 pub fn build(b: *std.Build) void {
     const prod = b.option(bool, "prod", "Production build") orelse false;
@@ -20,6 +21,7 @@ pub fn build(b: *std.Build) void {
     const modules: std.EnumSet(Module) = if (b.option([]const Module, "modules", "Modules to compile")) |list| .initMany(list) else .full;
 
     const options = b.addOptions();
+    options.addOption([:0]const u8, "version", version);
     inline for (comptime std.enums.values(Module)) |m| {
         options.addOption(bool, @tagName(m), modules.contains(m));
     }
@@ -162,7 +164,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe);
 
     if (prod) {
-        const name = "quackshell-" ++ @import("build.zig.zon").version ++ "-x86_64.tar.xz";
+        const name = "quackshell-" ++ version ++ "-x86_64.tar.xz";
         const files = b.addWriteFiles();
         _ = files.addCopyFile(exe.getEmittedBin(), "quackshell");
 

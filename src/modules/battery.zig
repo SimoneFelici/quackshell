@@ -2,6 +2,7 @@ const std = @import("std");
 
 const goose = @import("goose");
 const GPath = goose.core.value.GPath;
+const GStr = goose.core.value.GStr;
 const GVariant = goose.core.value.GVariant;
 const wayland = @import("wayland");
 const wl = wayland.client.wl;
@@ -109,16 +110,20 @@ fn read(ctx: Context) !void {
     for (try result.expect([]const GPath)) |path| {
         if (n == new.len) break;
         const dev = goose.proxy.Proxy.init(&conn, upower, path.s, "org.freedesktop.UPower.Device");
+        var reply = dev.rawCall("org.freedesktop.DBus.Properties", "GetAll", .{GStr.new(dev.interface)}) catch continue;
+        defer reply.deinit();
+        var decoder = reply.reader();
+        const props = decoder.decodeAlloc(std.StringHashMap(GVariant)) catch continue;
 
-        const kind: Type = @fromBackingInt((dev.getProperty(GVariant, "Type") catch continue).uint32);
+        const kind: Type = @fromBackingInt((props.get("Type") orelse continue).uint32);
         if (kind == .line_power) continue;
         const position = switch (ctx.config.battery.types) {
             .all => @backingInt(kind),
             .specific => |types| std.mem.indexOfScalar(Type, types, kind) orelse continue,
         };
-        if (kind == .battery and !(dev.getProperty(GVariant, "IsPresent") catch continue).boolean) continue;
-        const percentage = dev.getProperty(GVariant, "Percentage") catch continue;
-        const state = dev.getProperty(GVariant, "State") catch continue;
+        if (kind == .battery and !(props.get("IsPresent") orelse continue).boolean) continue;
+        const percentage = props.get("Percentage") orelse continue;
+        const state = props.get("State") orelse continue;
 
         new[n] = .{
             .type = kind,

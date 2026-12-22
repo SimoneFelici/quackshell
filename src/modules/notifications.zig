@@ -8,6 +8,7 @@ const wl = wayland.client.wl;
 const xdg = wayland.client.xdg;
 const z2d = @import("z2d");
 const glyphs = @import("nerd_symbols").glyphs;
+const build_options = @import("build_options");
 
 const Config = @import("../Config.zig");
 const Context = @import("../Context.zig");
@@ -117,7 +118,7 @@ const Server = struct {
     }
 
     pub fn GetServerInformation(_: *Server) struct { GStr, GStr, GStr, GStr } {
-        return .{ GStr.new("quackshell"), GStr.new("quackshell"), GStr.new("0.1"), GStr.new("1.3") };
+        return .{ GStr.new("quackshell"), GStr.new("quackshell"), GStr.new(build_options.version), GStr.new("1.3") };
     }
 };
 
