@@ -34,17 +34,14 @@ pub fn main(init: std.process.Init) !void {
     const shm = globals.shm orelse return error.NoWlShm;
     if (globals.layer_shell == null) return error.NoLayerShell;
 
-    for (globals.outputs.items) |output| {
-        const bar = try Bar.create(ctx, &globals, output);
-        try bars.append(ctx.arena, bar);
-    }
-
     var fds: std.ArrayList(std.posix.pollfd) = .empty;
     try fds.append(ctx.arena, .{ .fd = display.getFd(), .events = std.posix.POLL.IN, .revents = 0 });
     try modules.fds(ctx, &fds);
 
     // Main loop
     while (true) {
+        while (globals.outputs.pop()) |output| try bars.append(ctx.gpa, try Bar.create(ctx, &globals, output));
+
         const wait = modules.update(ctx);
         if (modules.redraw_module) {
             modules.redraw_module = false;
@@ -59,8 +56,17 @@ pub fn main(init: std.process.Init) !void {
             menu.dirty = true;
         }
         for (bars.items) |bar| try bar.update(ctx, shm);
-        popup.update(ctx, &globals) catch |err| std.log.err("popup: {t}", .{err});
+        if (bars.items.len > 0) popup.update(ctx, &globals) catch |err| std.log.err("popup: {t}", .{err});
         menu.update(ctx, &globals, bars.items) catch |err| std.log.err("menu: {t}", .{err});
+
+        var i = bars.items.len;
+        while (i > 0) {
+            i -= 1;
+            if (!bars.items[i].layer.closed) continue;
+            const bar = bars.swapRemove(i);
+            input_state.forget(bar);
+            bar.destroy(ctx);
+        }
 
         while (!display.prepareRead()) {
             if (display.dispatchPending() != .SUCCESS) return error.DispatchFailed;

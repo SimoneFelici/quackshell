@@ -19,7 +19,7 @@ drawn: ?Context = null,
 spans: draw.Spans = .initFill(null),
 
 pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
-    const bar = try ctx.arena.create(Bar);
+    const bar = try ctx.gpa.create(Bar);
     bar.* = .{ .output = output };
     try bar.layer.create(globals, output, "quackshell");
 
@@ -41,6 +41,12 @@ pub fn create(ctx: Context, globals: *const Globals, output: *wl.Output) !*Bar {
 
     bar.layer.surface.commit();
     return bar;
+}
+
+pub fn destroy(bar: *Bar, ctx: Context) void {
+    bar.layer.destroy();
+    bar.output.destroy();
+    ctx.gpa.destroy(bar);
 }
 
 /// If the bar is dirty draw in a free buffer

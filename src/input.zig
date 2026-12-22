@@ -140,6 +140,12 @@ fn hover(state: *State) bool {
     return modules.clickable(bar.drawn.?, h.module);
 }
 
+pub fn forget(state: *State, bar: *Bar) void {
+    if (state.bar != bar) return;
+    state.bar = null;
+    _ = hover(state);
+}
+
 fn setCursor(state: *State, clickable: bool, force: bool) void {
     const cursor = state.cursor orelse return;
     const shape: wp.CursorShapeDeviceV1.Shape = if (clickable) .pointer else .default;
