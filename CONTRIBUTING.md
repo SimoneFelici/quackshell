@@ -37,7 +37,7 @@
 All the modules are compiled by default, `-Dmodules` compiles only the ones listed:
 
 ```sh
-zig build -Dmodules=time,workspaces,your_module
+zig build -Dmodules=time -Dmodules=workspaces -Dmodules=your_module
 ```
 
 ### Interface
@@ -255,7 +255,7 @@ var state: State = .{};
 `draw.zig` has these helpers:
 
 - `text(ctx, ztx, str, x, y)` draws a string with the configured font and returns its width, or only measures it when `ztx` is null.
-- `icon(ctx, ztx, str, x, y)` draws Nerd Font icons with the embedded symbols font, on the baseline of the text. Modules that use it need the `nerd_fonts_symbols` dependency (see [Build](#build)).
+- `icon(ctx, ztx, str, x, y)` draws Nerd Font icons with the embedded symbols font, on the baseline of the text. Modules that use it need the `zig_nerd_symbols` dependency (see [Build](#build)).
 - `unit(ctx)` is the base spacing, a quarter of the font size. Use it between the parts of a module, for example `unit(ctx)` between an icon and its text.
 - `middle(ctx)` is the distance from `y` to the visual middle of the text: center icons and images on `y + middle(ctx)`.
 - `rect(ztx, x, y, w, h, radius)` fills a rounded rectangle.
@@ -278,7 +278,7 @@ Derive every size from `ctx` (`unit(ctx)`, the width of the text) and not from f
 Wayland protocol:
 
 ```zig
-if (enabled(modules, .your_module)) {
+if (modules.contains(.your_module)) {
     scanner.addSystemProtocol("staging/some-protocol/some-protocol-v1.xml");
     scanner.generate("some_manager_v1", 1);
 }
@@ -297,7 +297,7 @@ Module only dependencies should be lazy,
 `build.zig`:
 
 ```zig
-const your_dep = if (enabled(modules, .your_module)) b.lazyDependency("your_dep", .{
+const your_dep = if (modules.contains(.your_module)) b.lazyDependency("your_dep", .{
     .target = target,
     .optimize = optimize,
 }) else null;
@@ -310,8 +310,10 @@ if (your_dep) |dep| exe.root_module.addImport("your_dep", dep.module("your_dep")
 Shared dependencies are enabled by every module that uses them, for example the icons:
 
 ```zig
-const symbols = if (enabled(modules, .system) or [...] or enabled(modules, .your_module)) b.lazyDependency("nerd_fonts_symbols", .{}) else null;
+const symbols = if (modules.contains(.system) or [...] or modules.contains(.your_module)) b.lazyDependency("zig_nerd_symbols", .{ .glyphs = glyphs }) else null;
 ```
+
+The icons used by the modules are listed in `glyphs`.
 
 If a C library has no complete Zig bindings, declare the missing functions with `extern fn` in the module,
 like `pa_cvolume_avg` in `audio.zig`.

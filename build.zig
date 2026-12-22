@@ -17,11 +17,11 @@ pub fn build(b: *std.Build) void {
         .link_system_libs = &.{.{ .name = "fontconfig" }},
     });
 
-    const modules = b.option([]const u8, "modules", "Comma separated modules to compile");
+    const modules: std.EnumSet(Module) = if (b.option([]const Module, "modules", "Modules to compile")) |list| .initMany(list) else .full;
 
     const options = b.addOptions();
     inline for (comptime std.enums.values(Module)) |m| {
-        options.addOption(bool, @tagName(m), enabled(modules, m));
+        options.addOption(bool, @tagName(m), modules.contains(m));
     }
 
     // Wayland
@@ -48,15 +48,15 @@ pub fn build(b: *std.Build) void {
     scanner.generate("wl_seat", 1);
     scanner.generate("wp_cursor_shape_manager_v1", 1);
 
-    if (enabled(modules, .window_title)) {
+    if (modules.contains(.window_title)) {
         scanner.addCustomProtocol(wlr_protocols.path("unstable/wlr-foreign-toplevel-management-unstable-v1.xml"));
         scanner.generate("zwlr_foreign_toplevel_manager_v1", 1);
     }
-    if (enabled(modules, .workspaces)) {
+    if (modules.contains(.workspaces)) {
         scanner.addSystemProtocol("staging/ext-workspace/ext-workspace-v1.xml");
         scanner.generate("ext_workspace_manager_v1", 1);
     }
-    if (enabled(modules, .notifications)) {
+    if (modules.contains(.notifications)) {
         scanner.addSystemProtocol("staging/xdg-activation/xdg-activation-v1.xml");
         scanner.generate("xdg_activation_v1", 1);
     }
@@ -101,7 +101,7 @@ pub fn build(b: *std.Build) void {
         "md-chevron_right",
         "md-chevron_down",
     };
-    const symbols = if (enabled(modules, .system) or enabled(modules, .battery) or enabled(modules, .audio) or enabled(modules, .notifications) or enabled(modules, .tray)) b.lazyDependency("zig_nerd_symbols", .{ .glyphs = glyphs }) else null;
+    const symbols = if (modules.contains(.system) or modules.contains(.battery) or modules.contains(.audio) or modules.contains(.notifications) or modules.contains(.tray)) b.lazyDependency("zig_nerd_symbols", .{ .glyphs = glyphs }) else null;
 
     // Dependencies
     const z2d = b.dependency("z2d", .{
@@ -114,22 +114,22 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }).module("known-folders");
 
-    const zeit = if (enabled(modules, .time)) b.lazyDependency("zeit", .{
+    const zeit = if (modules.contains(.time)) b.lazyDependency("zeit", .{
         .target = target,
         .optimize = optimize,
     }) else null;
 
-    const goose = if (enabled(modules, .battery) or enabled(modules, .notifications) or enabled(modules, .tray)) b.lazyDependency("goose", .{
+    const goose = if (modules.contains(.battery) or modules.contains(.notifications) or modules.contains(.tray)) b.lazyDependency("goose", .{
         .target = target,
         .optimize = optimize,
     }) else null;
 
-    const pulseaudio = if (enabled(modules, .audio)) b.lazyDependency("pulseaudio", .{
+    const pulseaudio = if (modules.contains(.audio)) b.lazyDependency("pulseaudio", .{
         .target = target,
         .optimize = optimize,
     }) else null;
 
-    const zigimg = if (enabled(modules, .notifications) or enabled(modules, .tray)) b.lazyDependency("zigimg", .{
+    const zigimg = if (modules.contains(.notifications) or modules.contains(.tray)) b.lazyDependency("zigimg", .{
         .target = target,
         .optimize = optimize,
         .default_disable_formats = true,
@@ -180,13 +180,4 @@ pub fn build(b: *std.Build) void {
     run_step.dependOn(&run_cmd.step);
     run_cmd.step.dependOn(b.getInstallStep());
     run_cmd.addPassthruArgs();
-}
-
-fn enabled(modules: ?[]const u8, m: Module) bool {
-    const list = modules orelse return true;
-    var it = std.mem.splitScalar(u8, list, ',');
-    while (it.next()) |name| {
-        if (std.mem.eql(u8, name, @tagName(m))) return true;
-    }
-    return false;
 }

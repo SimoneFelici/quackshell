@@ -225,7 +225,7 @@ By default, all the modules are compiled.
 Using `-Dmodules` compiles only the ones listed:
 
 ```bash
-zig build -Doptimize=ReleaseSafe -Dmodules=time,workspaces,audio
+zig build -Doptimize=ReleaseSafe -Dmodules=time -Dmodules=workspaces -Dmodules=audio
 ```
 
 Using a module that is not compiled throws an error at startup.
