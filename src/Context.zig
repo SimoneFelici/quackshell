@@ -14,6 +14,7 @@ gpa: std.mem.Allocator,
 arena: std.mem.Allocator,
 config: Config,
 font: *z2d.font.Font,
+middle: f64,
 
 pub fn init(process: std.process.Init) !Context {
     const arena = process.arena.allocator();
@@ -27,6 +28,8 @@ pub fn init(process: std.process.Init) !Context {
         std.log.err("unsupported font {s}", .{config.font});
         return err;
     };
+    var shaped = try z2d.text.shape(process.gpa, font, "H", 0, 0, .{ .mode = .extents_only, .size = 1 });
+    defer shaped.deinit(process.gpa);
 
     return .{
         .io = process.io,
@@ -35,6 +38,7 @@ pub fn init(process: std.process.Init) !Context {
         .arena = arena,
         .config = config,
         .font = font,
+        .middle = @abs(font.extents(1).ascender) + shaped.extents().y_bearing / 2,
     };
 }
 

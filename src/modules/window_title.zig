@@ -55,13 +55,9 @@ fn managerListener(_: *zwlr.ForeignToplevelManagerV1, event: zwlr.ForeignTopleve
 }
 
 fn truncate(title: []const u8) ![]u8 {
-    var i: usize = 0;
-    var chars: usize = 0;
-    while (i < title.len) : (chars += 1) {
-        if (chars == state.max_length) return std.mem.concat(state.gpa, u8, &.{ title[0..i], "..." });
-        i += try std.unicode.utf8ByteSequenceLength(title[i]);
-    }
-    return state.gpa.dupe(u8, title);
+    var it = (try std.unicode.Utf8View.init(title)).iterator();
+    const start = it.peek(state.max_length);
+    return std.mem.concat(state.gpa, u8, &.{ start, if (start.len < title.len) "..." else "" });
 }
 
 fn handleListener(handle: *zwlr.ForeignToplevelHandleV1, event: zwlr.ForeignToplevelHandleV1.Event, toplevel: *Toplevel) void {

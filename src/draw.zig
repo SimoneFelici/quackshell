@@ -14,10 +14,7 @@ pub fn textHeight(ctx: Context) f64 {
 }
 
 pub fn middle(ctx: Context) f64 {
-    const ascender = @abs(ctx.font.extents(ctx.config.font_size).ascender);
-    var shaped = z2d.text.shape(ctx.gpa, ctx.font, "H", 0, 0, .{ .mode = .extents_only, .size = ctx.config.font_size }) catch return textHeight(ctx) / 2;
-    defer shaped.deinit(ctx.gpa);
-    return ascender + shaped.extents().y_bearing / 2;
+    return ctx.middle * ctx.config.font_size;
 }
 
 pub fn background(ctx: Context, ztx: *z2d.Context, w: f64, h: f64) !void {
@@ -63,14 +60,9 @@ pub fn rect(ztx: *z2d.Context, x: f64, y: f64, w: f64, h: f64, radius: f64) !voi
     const pi = std.math.pi;
 
     ztx.resetPath();
-    try ztx.moveTo(x + r, y);
-    try ztx.lineTo(x + w - r, y);
     try ztx.arc(x + w - r, y + r, r, -pi / 2.0, 0);
-    try ztx.lineTo(x + w, y + h - r);
     try ztx.arc(x + w - r, y + h - r, r, 0, pi / 2.0);
-    try ztx.lineTo(x + r, y + h);
     try ztx.arc(x + r, y + h - r, r, pi / 2.0, pi);
-    try ztx.lineTo(x, y + r);
     try ztx.arc(x + r, y + r, r, pi, 3.0 * pi / 2.0);
     try ztx.closePath();
     try ztx.fill();
